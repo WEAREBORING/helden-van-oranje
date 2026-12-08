@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.13: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.14: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -609,6 +609,8 @@
       function tw(el, vars) {
         var b = el._tt || (el._tt = {});
         for (var k in vars) if (!(k in b)) b[k] = orig(el, k);
+        // Vanaf 'none' zou GSAP de schaduw uit nul en zwart opbouwen: start vanuit dezelfde schaduw met dekking 0
+        if (vars.boxShadow && getComputedStyle(el).boxShadow === 'none') gsap.set(el, { boxShadow: shadowOff });
         gsap.to(el, Object.assign({ duration: dur, ease: 'power2.out', overwrite: true }, vars));
       }
       function back(el) {
