@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.25: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.26: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -271,18 +271,55 @@
      (data-h-collage-photo) met dezelfde positienaam (top-left, top, ...) zijn een paar. Wat de muis raakt bepaalt het paar:
      de bovenste foto onder de muis, anders het vlak (via elementsFromPoint, dat de clip-path van de vlakken volgt). Bij
      hover verschijnen in dat vlak de stralen van de artiestkaarten achter de artiest (een laag in het vlak, dus geknipt op
-     zijn schuine vorm en nooit over de naden), draaiend rond een punt achter de foto (midden, 45% van boven); de laag is een
-     vierkant dat de hoeken van het vlak ook gedraaid dekt. De foto parallaxt 2% van de vlakbreedte mee en schaalt naar
+     zijn schuine vorm en nooit over de naden), draaiend rond het zwaartepunt van de vorm van het vak; de laag is een
+     vierkant rond dat punt dat de hoeken van het vlak ook gedraaid dekt. De foto parallaxt 2% van de vlakbreedte mee en schaalt naar
      1.03, de stralen 1,2% tegengesteld. De rest van de collage blijft stil. Leunt op het asset artiest-stralen.svg
-     (6b17d965eded26b2a5698ecf, ook in artist-card_rays). */
+     (6b17d965eded26b2a5698ecf, ook in artist-card_rays).
+     Een foto mag alleen aan de bovenkant buiten zijn vak komen: site.js zet elke foto in een div met een clip-path die de
+     randen van zijn vak volgt (de naden en de rand van de collage), behalve de randen aan de bovenkant (normaal naar boven),
+     in rust en tijdens de parallax. Leunt op clip-path polygon in % op de vlakken. */
   var STRALEN_SVG = 'url("https://cdn.prod.website-files.com/6b16aaa9a407702dde39719f/6b17d965eded26b2a5698ecf_artiest-stralen.svg")';
   var collages = document.querySelectorAll('[data-h-collage]');
   if (collages.length) withGsap(function (gsap) {
+    // Snijdt een veelhoek af op de kant van de lijn a-b waar punt c ligt (een stap Sutherland-Hodgman)
+    function snij(poly, a, b, c) {
+      function kant(p) { return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]); }
+      var z = kant(c) > 0 ? 1 : -1, uit = [];
+      poly.forEach(function (p, i) {
+        var q = poly[(i + 1) % poly.length], kp = kant(p) * z, kq = kant(q) * z;
+        if (kp >= 0) uit.push(p);
+        if (kp * kq < 0) { var t = kp / (kp - kq); uit.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+      });
+      return uit;
+    }
+    // Zet de foto in een div die hem knipt op de randen van zijn vak, behalve de bovenranden
+    function knip(foto, tile) {
+      var C = foto.parentElement.getBoundingClientRect(), W = C.width, H = C.height, B = tile.getBoundingClientRect();
+      var pts = (getComputedStyle(tile).clipPath.match(/-?[\d.]+%\s+-?[\d.]+%/g) || []).map(function (p) {
+        var v = p.split(/\s+/).map(parseFloat);
+        return [B.left - C.left + v[0] / 100 * B.width, B.top - C.top + v[1] / 100 * B.height];
+      });
+      if (!W || pts.length < 3) return;
+      var mid = pts.reduce(function (m, p) { return [m[0] + p[0] / pts.length, m[1] + p[1] / pts.length]; }, [0, 0]);
+      var vorm = [[-W, -H], [2 * W, -H], [2 * W, 2 * H], [-W, 2 * H]];
+      pts.forEach(function (a, i) {
+        var b = pts[(i + 1) % pts.length], nx = b[1] - a[1], ny = a[0] - b[0], l = Math.hypot(nx, ny) || 1;
+        if (nx * (mid[0] - a[0]) + ny * (mid[1] - a[1]) > 0) { nx = -nx; ny = -ny; }
+        if (ny / l > -0.7) vorm = snij(vorm, a, b, mid); // geen bovenrand: hier knippen
+      });
+      var hoes = document.createElement('div');
+      hoes.style.cssText = 'position:absolute;inset:0;pointer-events:none;clip-path:polygon(' +
+        vorm.map(function (p) { return (p[0] / W * 100).toFixed(3) + '% ' + (p[1] / H * 100).toFixed(3) + '%'; }).join(',') + ')';
+      foto.parentElement.insertBefore(hoes, foto);
+      hoes.appendChild(foto);
+      foto.style.pointerEvents = 'auto';
+    }
     [].forEach.call(collages, function (col) {
       var paren = {}, actief = null;
       [].forEach.call(col.querySelectorAll('[data-h-collage-tile]'), function (tile) {
         var naam = tile.getAttribute('data-h-collage-tile');
         var foto = col.querySelector('[data-h-collage-photo="' + naam + '"]');
+        if (foto) knip(foto, tile);
         var laag = document.createElement('div');
         laag.setAttribute('aria-hidden', 'true');
         // Twee keer de SVG (wit op 5%) en een zachte gloed in het midden
@@ -291,8 +328,17 @@
         tile.appendChild(laag);
         paren[naam] = { tile: tile, h: draaiHover(gsap, {
           stralen: function () {
-            var T = tile.getBoundingClientRect(), F = (foto || tile).getBoundingClientRect();
-            var px = F.left + F.width / 2 - T.left, py = F.top + F.height * 0.45 - T.top;
+            // Draaipunt: het zwaartepunt van de vorm van het vak (clip-path), dus het visuele midden
+            var T = tile.getBoundingClientRect(), A = 0, px = 0, py = 0;
+            var pts = (getComputedStyle(tile).clipPath.match(/-?[\d.]+%\s+-?[\d.]+%/g) || ['0% 0%', '100% 0%', '100% 100%', '0% 100%']).map(function (p) {
+              var v = p.split(/\s+/).map(parseFloat);
+              return [v[0] / 100 * T.width, v[1] / 100 * T.height];
+            });
+            pts.forEach(function (a, i) {
+              var b = pts[(i + 1) % pts.length], k = a[0] * b[1] - b[0] * a[1];
+              A += k; px += (a[0] + b[0]) * k; py += (a[1] + b[1]) * k;
+            });
+            px /= 3 * A; py /= 3 * A;
             var r = Math.max(Math.hypot(px, py), Math.hypot(T.width - px, py), Math.hypot(px, T.height - py), Math.hypot(T.width - px, T.height - py)) * 1.1;
             laag.style.left = (px - r) / T.width * 100 + '%'; laag.style.top = (py - r) / T.height * 100 + '%';
             laag.style.width = 2 * r / T.width * 100 + '%'; laag.style.height = 2 * r / T.height * 100 + '%';
