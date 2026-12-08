@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.19: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.20: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -907,7 +907,8 @@
      document.title (zonder " | De Helden van Oranje") en het adres zonder query of hash. Feedback bij kopieer: het label
      [data-h-share-label] in dezelfde rij (nu "Deel dit bericht") wisselt met een korte fade (GSAP) twee seconden naar
      "Link gekopieerd" en wordt voorgelezen (aria-live); zonder label alleen via de aria-label van de knop. Lukt het klembord
-     niet, dan een verborgen tekstvak met execCommand, en anders "Kopiëren lukte niet". Bij reduced motion zonder fade. */
+     niet, dan een verborgen tekstvak met execCommand, en anders "Kopiëren lukte niet". Bij reduced motion zonder fade.
+     De fade gebruikt overwrite 'auto' (alleen opacity): het label kleurt ook mee in data-h-kleur (data-h-kleur-mee). */
   each('[data-h-share]', function (btn) {
     var soort = btn.getAttribute('data-h-share');
     if (soort === 'deel' && !navigator.share) { btn.style.display = 'none'; return; }
@@ -926,11 +927,11 @@
       clearTimeout(label.hvoTimer);
       withGsap(function (gsap) {
         var d = reduce.matches ? 0 : 0.15;
-        gsap.to(label, { opacity: 0, duration: d, overwrite: true, onComplete: function () {
+        gsap.to(label, { opacity: 0, duration: d, overwrite: 'auto', onComplete: function () {
           label.textContent = tekst;
           gsap.to(label, { opacity: 1, duration: d });
           label.hvoTimer = setTimeout(function () {
-            gsap.to(label, { opacity: 0, duration: d, overwrite: true, onComplete: function () {
+            gsap.to(label, { opacity: 0, duration: d, overwrite: 'auto', onComplete: function () {
               label.textContent = basis;
               gsap.to(label, { opacity: 1, duration: d });
             } });
