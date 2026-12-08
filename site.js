@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.18: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.19: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -901,21 +901,108 @@
     });
   });
 
+  /* data-h-share (Section - Artikel, de deelknoppen onder een nieuwsartikel): waarde kopieer (link naar het klembord),
+     whatsapp (wa.me met titel en link, nieuw tabblad), mail (mailto met de titel als onderwerp en de link) of deel (het
+     deelmenu van het apparaat via de Web Share API; de knop verdwijnt als de browser dat niet kan). Titel en link komen uit
+     document.title (zonder " | De Helden van Oranje") en het adres zonder query of hash. Feedback bij kopieer: het label
+     [data-h-share-label] in dezelfde rij (nu "Deel dit bericht") wisselt met een korte fade (GSAP) twee seconden naar
+     "Link gekopieerd" en wordt voorgelezen (aria-live); zonder label alleen via de aria-label van de knop. Lukt het klembord
+     niet, dan een verborgen tekstvak met execCommand, en anders "Kopiëren lukte niet". Bij reduced motion zonder fade. */
+  each('[data-h-share]', function (btn) {
+    var soort = btn.getAttribute('data-h-share');
+    if (soort === 'deel' && !navigator.share) { btn.style.display = 'none'; return; }
+    var row = btn.parentElement;
+    var label = row && row.querySelector('[data-h-share-label]');
+    if (label) label.setAttribute('aria-live', 'polite');
+    function link() { return location.origin + location.pathname; }
+    function titel() { return document.title.replace(/\s*\|\s*De Helden van Oranje\s*$/, ''); }
+    function melding(tekst) {
+      var oud = btn.getAttribute('aria-label');
+      btn.setAttribute('aria-label', tekst);
+      setTimeout(function () { btn.setAttribute('aria-label', oud); }, 2000);
+      if (!label) return;
+      var basis = label.getAttribute('data-h-share-tekst') || label.textContent;
+      label.setAttribute('data-h-share-tekst', basis);
+      clearTimeout(label.hvoTimer);
+      withGsap(function (gsap) {
+        var d = reduce.matches ? 0 : 0.15;
+        gsap.to(label, { opacity: 0, duration: d, overwrite: true, onComplete: function () {
+          label.textContent = tekst;
+          gsap.to(label, { opacity: 1, duration: d });
+          label.hvoTimer = setTimeout(function () {
+            gsap.to(label, { opacity: 0, duration: d, overwrite: true, onComplete: function () {
+              label.textContent = basis;
+              gsap.to(label, { opacity: 1, duration: d });
+            } });
+          }, 2000);
+        } });
+      });
+    }
+    function oudeManier(tekst) {
+      var t = document.createElement('textarea');
+      t.value = tekst; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(t); t.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(t);
+      return ok;
+    }
+    btn.addEventListener('click', function () {
+      var url = link(), t = titel();
+      if (soort === 'kopieer') {
+        var klaar = function () { melding('Link gekopieerd'); };
+        var mis = function () { melding(oudeManier(url) ? 'Link gekopieerd' : 'Kopiëren lukte niet'); };
+        if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(url).then(klaar, mis); else mis();
+      } else if (soort === 'whatsapp') {
+        window.open('https://wa.me/?text=' + encodeURIComponent(t + ' ' + url), '_blank', 'noopener');
+      } else if (soort === 'mail') {
+        location.href = 'mailto:?subject=' + encodeURIComponent(t) + '&body=' + encodeURIComponent(t + '\n\n' + url);
+      } else if (soort === 'deel') {
+        navigator.share({ title: t, url: url }).catch(function () {});
+      }
+    });
+  });
+
   /* data-h-kleur="vorige" (op de onderste van twee secties die hard van kleur wisselen, nu Section - Impressie; de waarde
      doet niets, maar een leeg attribuut laat Webflow weg): de achtergrond loopt zacht over. Komt de rand tussen de secties
-     op 60% van de schermhoogte, dan speelt een tijdlijn af (0.9s, geen scrub): over de vorige sectie komt een laag in de
+     op 60% van de schermhoogte, dan speelt een tijdlijn af (KLEUR_DUUR, nu 0.5s, geen scrub): over de vorige sectie komt een laag in de
      kleur van deze die opkomt, over deze een laag in de kleur van de vorige die wegtrekt. Beide lagen lopen samen, dus
      ook tijdens het afspelen heeft de rand aan beide kanten dezelfde kleur. Terug omhoog voorbij dat punt speelt hij
      terug; laadt de pagina al voorbij het punt (of springt het scrollen erover), dan meteen de eindstand. De lagen liggen
      boven de achtergrond (ook een verloop) en onder de inhoud; de kleuren komen uit de berekende stijl: de onderkant van
      het verloop of de achtergrondkleur van de vorige sectie, en de bovenkant van deze. Elementen in de vorige sectie met
-     data-h-kleur-mee (bijvoorbeeld de muzieknootjes in Item - Line-up naam, een svg met currentColor) krijgen in dezelfde
-     tijdlijn de tekstkleur (color) van deze sectie. De confetti van deze sectie (data-h-confetti="sectie") is onzichtbaar
-     en staat stil tot de overgang speelt, en komt dan in dezelfde tijdlijn op (0.3s later). Bij reduced motion blijft de
+     data-h-kleur-mee (bijvoorbeeld de muzieknootjes in Item - Line-up naam, een svg met currentColor, en het label Deel dit
+     bericht en de naam bij het citaat in Section - Artikel) krijgen in dezelfde tijdlijn de tekstkleur (color) van deze
+     sectie. Komt de onderrand van deze sectie in beeld voordat de tijdlijn klaar is (snel scrollen), dan springt hij
+     naar de eindstand, zodat er nooit een naad is met wat eronder ligt. De confetti van deze sectie (data-h-confetti="sectie") is onzichtbaar
+     en staat stil tot de overgang speelt, en komt dan in dezelfde tijdlijn op (een derde van de duur later). Bij reduced motion blijft de
      harde overgang. */
-  var kleurEls = document.querySelectorAll('[data-h-kleur]');
+  /* data-h-kleur="verloop" (op Global - Footer): geen tijdlijn maar een vaste, zachte overgang. Bovenaan de footer komt
+     een laag zo hoog als zijn padding-top die van de kleur onderaan de vorige sectie (de laatste sectie in main) naar de
+     kleur bovenaan de footer loopt. Zonder padding-top (variant Onder tickets, direct onder Section - Tickets) of als de
+     kleuren gelijk zijn, gebeurt er niets. Werkt ook bij reduced motion (er beweegt niets). */
+  function kleurVan(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
+  each('[data-h-kleur="verloop"]', function (sec) {
+    var top = sec.previousElementSibling;
+    if (top && top.tagName === 'MAIN') top = top.lastElementChild;
+    var h = parseFloat(getComputedStyle(sec).paddingTop);
+    if (!top || !h) return;
+    var a = kleurVan(top), b = kleurVan(sec);
+    a = a[a.length - 1]; b = b[0];
+    if (a === b || /rgba\(0, 0, 0, 0\)/.test(a)) return;
+    if (getComputedStyle(sec).position === 'static') sec.style.position = 'relative';
+    sec.style.isolation = 'isolate';
+    var d = document.createElement('div');
+    d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = 'position:absolute;top:0;left:0;width:100%;z-index:-1;pointer-events:none;height:' + h + 'px;background-image:linear-gradient(180deg,' + a + ',' + b + ')';
+    sec.insertBefore(d, sec.firstChild);
+  });
+
+  var kleurEls = document.querySelectorAll('[data-h-kleur]:not([data-h-kleur="verloop"])');
   // Confetti van de sectie (de canvassen van data-h-confetti="sectie") meteen verbergen, nog voor ScrollTrigger laadt: geen flits
   if (!reduce.matches) [].forEach.call(kleurEls, function (sec) { [].forEach.call(sec.querySelectorAll(':scope > canvas'), function (c) { c.style.opacity = '0'; }); });
+  // Duur van de kleurovergang in seconden; de confetti en data-h-kleur-mee schalen mee
+  var KLEUR_DUUR = 0.5;
   if (kleurEls.length && !reduce.matches) withScrollTrigger(function (gsap, ScrollTrigger) {
     function colors(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
     function layer(sec, color) {
@@ -932,18 +1019,25 @@
       if (!top) return;
       var from = colors(top), to = colors(sec);
       var overTop = layer(top, to[0]), overSec = layer(sec, from[from.length - 1]);
-      var tl = gsap.timeline({ paused: true, defaults: { duration: 0.9, ease: 'power2.inOut' } })
+      var tl = gsap.timeline({ paused: true, defaults: { duration: KLEUR_DUUR, ease: 'power2.inOut' } })
         .fromTo(overTop, { opacity: 0 }, { opacity: 1 }, 0)
         .fromTo(overSec, { opacity: 1 }, { opacity: 0 }, 0);
       var mee = top.querySelectorAll('[data-h-kleur-mee]');
       if (mee.length) tl.to(mee, { color: getComputedStyle(sec).color }, 0);
       // De confetti komt iets later op, zodat hij pas op de nieuwe kleur verschijnt
       var cvs = sec.querySelectorAll(':scope > canvas');
-      if (cvs.length) tl.fromTo(cvs, { opacity: 0 }, { opacity: 1 }, 0.3);
+      if (cvs.length) tl.fromTo(cvs, { opacity: 0 }, { opacity: 1 }, KLEUR_DUUR / 3);
       ScrollTrigger.create({ trigger: sec, start: 'top 60%', end: 'max',
-        // Meer dan een half scherm voorbij het punt: de pagina laadde daar of het scrollen sprong erover
-        onEnter: function (self) { if (self.scroll() - self.start > innerHeight / 2) tl.progress(1); else tl.play(); },
+        // Meer dan een half scherm voorbij het punt (de pagina laadde daar of het scrollen sprong erover), of de onderrand
+        // is al in beeld: meteen de eindstand
+        onEnter: function (self) {
+          if (self.scroll() - self.start > innerHeight / 2 || sec.getBoundingClientRect().bottom <= innerHeight) tl.progress(1); else tl.play();
+        },
         onLeaveBack: function () { tl.reverse(); } });
+      // Komt de onderrand in beeld terwijl de tijdlijn nog speelt (snel scrollen), dan meteen de eindstand: anders is er
+      // even een naad met de sectie of footer eronder, die geen laag heeft
+      ScrollTrigger.create({ trigger: sec, start: 'bottom bottom', end: 'max',
+        onEnter: function () { if (tl.progress() < 1 && !tl.reversed()) tl.progress(1); } });
     });
   });
 })();
