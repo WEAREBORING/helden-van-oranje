@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.24: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.25: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -179,16 +179,67 @@
       });
     });
   });
-  /* data-h-artiest-hover (Item - Artiest, op de link artist-card_link): bij hover draaien de stralen
-     (data-h-artiest-hover-stralen) langzaam rond, schalen een fractie op en lichten op vanuit het midden; de foto
-     (data-h-artiest-hover-foto) parallaxt mee met de muis, de stralen een fractie tegengesteld. Hover-uit: het draaien
-     remt af en blijft staan waar het is, het licht dooft, de foto gaat terug. Toetsenbordfocus: alleen de stralen.
-     Alleen met muis op desktop; reduced motion: alleen het oplichten. De stralenlaag is ruim groter dan de kaart
-     (482% breed, vierkant), dus bij draaien komen de hoeken nooit in beeld. */
+  /* Draaiende stralen bij hover, gedeeld door data-h-artiest-hover en data-h-collage. start: de stralen komen op gang
+     (0.45s, daarna 24s per ronde), schalen naar 1.06 en lichten op (0.6s); de lagen (foto) schalen een fractie op. move:
+     de lagen parallaxen mee met de muis, de stralen een fractie tegengesteld. stop: het draaien remt af in 1.8s en blijft
+     staan waar het is, het licht dooft, de lagen gaan terug. Reduced motion: alleen het oplichten. o.stralen() geeft de
+     laag die draait (mag hem dan pas maken), o.licht met o.aan en o.uit het oplichten, o.lagen [{el, f, scale}] met f als
+     deel van de breedte van het vlak, o.straal de tegengestelde factor van de stralen. */
+  var hoverMuis = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 992px)');
+  function draaiHover(gsap, o) {
+    var spin = null, stralen = null, aan = false, muisAan = false, qs = null;
+    function start(metMuis) {
+      var beweeg = !reduce.matches;
+      muisAan = metMuis && beweeg;
+      if (aan) return;
+      aan = true;
+      if (!stralen) stralen = o.stralen();
+      gsap.to(o.licht, Object.assign({ duration: 0.6, ease: 'power2.out', overwrite: 'auto' }, o.aan));
+      if (!beweeg) return;
+      stralen.style.willChange = 'transform';
+      if (!spin) {
+        spin = gsap.to(stralen, { rotation: '+=360', duration: 24, ease: 'none', repeat: -1, paused: true });
+        qs = [stralen].concat(o.lagen.map(function (l) { return l.el; })).map(function (t, i) {
+          var d = i ? 0.7 : 0.9;
+          return [gsap.quickTo(t, 'x', { duration: d, ease: 'power3.out' }), gsap.quickTo(t, 'y', { duration: d, ease: 'power3.out' })];
+        });
+      }
+      // Kort optrekken vanuit stilstand (0.45s), zodat de draai direct merkbaar begint maar niet schokt
+      spin.timeScale(Math.max(spin.timeScale(), 0.001)).play();
+      gsap.to(spin, { timeScale: 1, duration: 0.45, ease: 'power2.out', overwrite: true });
+      gsap.to(stralen, { scale: 1.06, duration: 0.6, ease: 'power3.out', overwrite: 'auto' });
+      if (muisAan) o.lagen.forEach(function (l) {
+        l.el.style.willChange = 'transform';
+        // Groeit vanaf de bovenkant, zodat een onderrand bij het verschuiven niet loskomt
+        gsap.to(l.el, { scale: l.scale, transformOrigin: '50% 0%', duration: 0.9, ease: 'power3.out', overwrite: 'auto' });
+      });
+    }
+    function stop() {
+      if (!aan) return;
+      aan = false; muisAan = false;
+      gsap.to(o.licht, Object.assign({ duration: 1, ease: 'power2.out', overwrite: 'auto' }, o.uit));
+      if (!spin) return;
+      gsap.to(spin, { timeScale: 0, duration: 1.8, ease: 'power2.out', overwrite: true, onComplete: function () { spin.pause(); stralen.style.willChange = ''; } });
+      gsap.to(stralen, { scale: 1, duration: 1.2, ease: 'power3.out', overwrite: 'auto' });
+      qs.forEach(function (q) { q[0](0); q[1](0); });
+      o.lagen.forEach(function (l) {
+        gsap.to(l.el, { scale: 1, duration: 0.9, ease: 'power3.out', overwrite: 'auto', onComplete: function () { if (!aan) l.el.style.willChange = ''; } });
+      });
+    }
+    function move(e, box) {
+      if (!muisAan || !qs) return;
+      var w = box.width, nx = clamp((e.clientX - box.left) / box.width * 2 - 1, -1, 1), ny = clamp((e.clientY - box.top) / box.height * 2 - 1, -1, 1);
+      qs.forEach(function (q, i) { var f = i ? o.lagen[i - 1].f : -o.straal; q[0](nx * w * f); q[1](ny * w * f); });
+    }
+    return { start: start, stop: stop, move: move };
+  }
+
+  /* data-h-artiest-hover (Item - Artiest, op de link artist-card_link): draaiHover met data-h-artiest-hover-stralen als
+     stralen en data-h-artiest-hover-foto als laag (2,5% van de kaartbreedte, schaal 1.035), stralen 1,2% tegengesteld.
+     Toetsenbordfocus: alleen de stralen. De stralenlaag is ruim groter dan de kaart (482% breed, vierkant), dus bij draaien
+     komen de hoeken nooit in beeld. */
   var artiestHovers = document.querySelectorAll('[data-h-artiest-hover]');
   if (artiestHovers.length) withGsap(function (gsap) {
-    var muis = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 992px)');
-    var RONDE = 24, FOTO = 0.025, STRALEN = 0.012; // seconden per volle draai; parallax als deel van de kaartbreedte
     [].forEach.call(artiestHovers, function (card) {
       var stralen = card.querySelector('[data-h-artiest-hover-stralen]');
       var foto = card.querySelector('[data-h-artiest-hover-foto]');
@@ -202,53 +253,69 @@
         'background-size:100% 100%,250% 250%,250% 250%,250% 250%;background-position:50% 50%;background-repeat:no-repeat;' +
         '-webkit-mask-image:' + mask + ';mask-image:' + mask;
       stralen.appendChild(licht);
-      var spin = null, aan = false, muisAan = false, qs = null;
-      function start(metMuis) {
-        var beweeg = !reduce.matches;
-        muisAan = metMuis && beweeg;
-        if (aan) return;
-        aan = true;
-        gsap.to(licht, { opacity: 1, duration: 0.6, ease: 'power2.out', overwrite: 'auto' });
-        if (!beweeg) return;
-        stralen.style.willChange = 'transform';
-        if (!spin) {
-          // Translate in % zoals in de class, zodat GSAP hem niet als px vastzet
-          gsap.set(stralen, { xPercent: -50, yPercent: -50, x: 0, y: 0 });
-          spin = gsap.to(stralen, { rotation: '+=360', duration: RONDE, ease: 'none', repeat: -1, paused: true });
-          qs = [gsap.quickTo(stralen, 'x', { duration: 0.9, ease: 'power3.out' }), gsap.quickTo(stralen, 'y', { duration: 0.9, ease: 'power3.out' })];
-          if (foto) qs.push(gsap.quickTo(foto, 'x', { duration: 0.7, ease: 'power3.out' }), gsap.quickTo(foto, 'y', { duration: 0.7, ease: 'power3.out' }));
-        }
-        // Kort optrekken vanuit stilstand (0.45s), zodat de draai direct merkbaar begint maar niet schokt
-        spin.timeScale(Math.max(spin.timeScale(), 0.001)).play();
-        gsap.to(spin, { timeScale: 1, duration: 0.45, ease: 'power2.out', overwrite: true });
-        gsap.to(stralen, { scale: 1.06, duration: 0.6, ease: 'power3.out', overwrite: 'auto' });
-        if (foto && muisAan) {
-          foto.style.willChange = 'transform';
-          // Groeit vanaf de bovenkant, zodat de onderrand bij het verschuiven buiten de kaart blijft
-          gsap.to(foto, { scale: 1.035, transformOrigin: '50% 0%', duration: 0.9, ease: 'power3.out', overwrite: 'auto' });
-        }
-      }
-      function stop() {
-        if (!aan) return;
-        aan = false; muisAan = false;
-        gsap.to(licht, { opacity: 0, duration: 1, ease: 'power2.out', overwrite: 'auto' });
-        if (!spin) return;
-        gsap.to(spin, { timeScale: 0, duration: 1.8, ease: 'power2.out', overwrite: true, onComplete: function () { spin.pause(); stralen.style.willChange = ''; } });
-        gsap.to(stralen, { scale: 1, duration: 1.2, ease: 'power3.out', overwrite: 'auto' });
-        qs.forEach(function (q) { q(0); });
-        if (foto) gsap.to(foto, { scale: 1, duration: 0.9, ease: 'power3.out', overwrite: 'auto', onComplete: function () { if (!aan) foto.style.willChange = ''; } });
-      }
-      card.addEventListener('mouseenter', function () { if (muis.matches) start(true); });
-      card.addEventListener('mousemove', function (e) {
-        if (!muisAan || !qs) return;
-        var box = card.getBoundingClientRect(), w = box.width;
-        var nx = clamp((e.clientX - box.left) / box.width * 2 - 1, -1, 1), ny = clamp((e.clientY - box.top) / box.height * 2 - 1, -1, 1);
-        qs[0](-nx * w * STRALEN); qs[1](-ny * w * STRALEN);
-        if (qs[2]) { qs[2](nx * w * FOTO); qs[3](ny * w * FOTO); }
+      var h = draaiHover(gsap, {
+        // Translate in % zoals in de class, zodat GSAP hem niet als px vastzet
+        stralen: function () { gsap.set(stralen, { xPercent: -50, yPercent: -50, x: 0, y: 0 }); return stralen; },
+        licht: licht, aan: { opacity: 1 }, uit: { opacity: 0 }, straal: 0.012,
+        lagen: foto ? [{ el: foto, f: 0.025, scale: 1.035 }] : []
       });
-      card.addEventListener('mouseleave', function () { if (!card.matches(':focus-visible')) stop(); });
-      card.addEventListener('focus', function () { if (card.matches(':focus-visible')) start(false); });
-      card.addEventListener('blur', function () { if (!card.matches(':hover')) stop(); });
+      card.addEventListener('mouseenter', function () { if (hoverMuis.matches) h.start(true); });
+      card.addEventListener('mousemove', function (e) { h.move(e, card.getBoundingClientRect()); });
+      card.addEventListener('mouseleave', function () { if (!card.matches(':focus-visible')) h.stop(); });
+      card.addEventListener('focus', function () { if (card.matches(':focus-visible')) h.start(false); });
+      card.addEventListener('blur', function () { if (!card.matches(':hover')) h.stop(); });
+    });
+  });
+
+  /* data-h-collage (lineup-visual_component in Section - Line-up Home): per artiest. Vlak (data-h-collage-tile) en foto
+     (data-h-collage-photo) met dezelfde positienaam (top-left, top, ...) zijn een paar. Wat de muis raakt bepaalt het paar:
+     de bovenste foto onder de muis, anders het vlak (via elementsFromPoint, dat de clip-path van de vlakken volgt). Bij
+     hover verschijnen in dat vlak de stralen van de artiestkaarten achter de artiest (een laag in het vlak, dus geknipt op
+     zijn schuine vorm en nooit over de naden), draaiend rond een punt achter de foto (midden, 45% van boven); de laag is een
+     vierkant dat de hoeken van het vlak ook gedraaid dekt. De foto parallaxt 2% van de vlakbreedte mee en schaalt naar
+     1.03, de stralen 1,2% tegengesteld. De rest van de collage blijft stil. Leunt op het asset artiest-stralen.svg
+     (6b17d965eded26b2a5698ecf, ook in artist-card_rays). */
+  var STRALEN_SVG = 'url("https://cdn.prod.website-files.com/6b16aaa9a407702dde39719f/6b17d965eded26b2a5698ecf_artiest-stralen.svg")';
+  var collages = document.querySelectorAll('[data-h-collage]');
+  if (collages.length) withGsap(function (gsap) {
+    [].forEach.call(collages, function (col) {
+      var paren = {}, actief = null;
+      [].forEach.call(col.querySelectorAll('[data-h-collage-tile]'), function (tile) {
+        var naam = tile.getAttribute('data-h-collage-tile');
+        var foto = col.querySelector('[data-h-collage-photo="' + naam + '"]');
+        var laag = document.createElement('div');
+        laag.setAttribute('aria-hidden', 'true');
+        // Twee keer de SVG (wit op 5%) en een zachte gloed in het midden
+        laag.style.cssText = 'position:absolute;pointer-events:none;opacity:0;background-image:radial-gradient(circle closest-side,rgb(255 255 255/.18),transparent 35%),' +
+          STRALEN_SVG + ',' + STRALEN_SVG + ';background-size:100% 100%;background-repeat:no-repeat';
+        tile.appendChild(laag);
+        paren[naam] = { tile: tile, h: draaiHover(gsap, {
+          stralen: function () {
+            var T = tile.getBoundingClientRect(), F = (foto || tile).getBoundingClientRect();
+            var px = F.left + F.width / 2 - T.left, py = F.top + F.height * 0.45 - T.top;
+            var r = Math.max(Math.hypot(px, py), Math.hypot(T.width - px, py), Math.hypot(px, T.height - py), Math.hypot(T.width - px, T.height - py)) * 1.1;
+            laag.style.left = (px - r) / T.width * 100 + '%'; laag.style.top = (py - r) / T.height * 100 + '%';
+            laag.style.width = 2 * r / T.width * 100 + '%'; laag.style.height = 2 * r / T.height * 100 + '%';
+            return laag;
+          },
+          licht: laag, aan: { opacity: 1 }, uit: { opacity: 0 }, straal: 0.012,
+          lagen: foto ? [{ el: foto, f: 0.02, scale: 1.03 }] : []
+        }) };
+      });
+      function kies(naam) {
+        if (naam === actief) return;
+        if (actief) paren[actief].h.stop();
+        actief = naam;
+        if (naam) paren[naam].h.start(true);
+      }
+      col.addEventListener('mousemove', function (e) {
+        if (!hoverMuis.matches) return kies(null);
+        var raak = document.elementsFromPoint(e.clientX, e.clientY).filter(function (el) { return col.contains(el) && el.matches('[data-h-collage-photo], [data-h-collage-tile], [data-h-collage-emblem]'); })[0];
+        var naam = raak && (raak.getAttribute('data-h-collage-photo') || raak.getAttribute('data-h-collage-tile'));
+        kies(paren[naam] ? naam : null);
+        if (actief) paren[actief].h.move(e, paren[actief].tile.getBoundingClientRect());
+      });
+      col.addEventListener('mouseleave', function () { kies(null); });
     });
   });
 
