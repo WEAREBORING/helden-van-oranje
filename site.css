@@ -1,4 +1,4 @@
-/* Helden van Oranje site.css v0.1: alleen wat Webflow niet zelf kan. Bron: site.css in WEAREBORING/helden-van-oranje. */
+/* Helden van Oranje site.css v0.2: alleen wat Webflow niet zelf kan. Bron: site.css in WEAREBORING/helden-van-oranje. */
 
 /* Vloeiende root-fontgrootte: 1rem = 16px op het ontwerpformaat (1440 x 900) en daaronder. Groter alleen als het scherm
    zowel breder als hoger is, tot 18px; zo past een sectie ook op een breed maar laag scherm.
@@ -12,8 +12,9 @@ html { font-size: clamp(1rem, min(1.1111vw, 1.7778vh), 1.125rem); }
 /* Toegankelijkheid: zichtbare focus voor toetsenbordgebruikers. Eén regel voor alle elementen; Webflow kan dit alleen per class */
 :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
-/* Smooth scroll (Lenis, gestart door site.js op data-h-lenis): de stijl die Lenis nodig heeft; zonder Lenis doet dit niets */
+/* Smooth scroll (Lenis, gestart door site.js op data-h-lenis): de stijl die Lenis nodig heeft; zonder Lenis doet dit niets.
+   Geen overflow op .lenis-stopped: site.js stopt Lenis tijdens het oranje doek, en een verdwijnende scrollbalk laat de pagina verspringen.
+   Gestopt blokkeert Lenis het wiel zelf. */
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 .lenis.lenis-smooth iframe { pointer-events: none; }
-.lenis.lenis-stopped { overflow: clip; }
