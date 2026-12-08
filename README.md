@@ -6,6 +6,7 @@ De eigen CSS en JavaScript van de Webflow-site van {{KLANT}}. Webflow laadt ze v
 |---|---|---|
 | `site.css` | vloeiende root-fontgrootte, rich text, focus, en verder alleen wat Webflow niet zelf kan | site-head, als `<link>` |
 | `site.js` | attribuutmodules (`data-{{PREFIX}}-*`) | site-footer, als `<script>` |
+| `head.html` | het hele head-blok: de link naar site.css plus de kritieke CSS en het kleine script van het oranje doek (loader en paginaovergang), inline omdat ze vóór de eerste paint moeten staan | site-head, letterlijk |
 | `test/index.html` | lokale testpagina voor alle modules | niet |
 
 De repository is publiek: zet er nooit sleutels, tokens of interne documentatie in.
@@ -35,6 +36,10 @@ Site settings > Custom code. Staat er andere code in dezelfde blokken (bijvoorbe
 6. Publiceer naar webflow.io en controleer de pagina in de browser.
 
 Terugdraaien: zet de vorige tag terug in Webflow en publiceer.
+
+## Het oranje doek (loader en paginaovergang)
+
+Het head-blok in Webflow is een kopie van `head.html`: wijzig het hier, hoog de tag op en plak het hele bestand in het head-blok. Het inline script zet vóór de eerste paint `hvo-overgang` (aan) en eventueel `hvo-cover` op `<html>` (sessionStorage `hvoLoaderSeen` en `hvoTransition`); de animatie, de klik op interne links en de prefetch staan in `site.js`. Zonder dat script doet site.js niets met het doek. Bij reduced motion staat alles uit. Vangnet: na 2,5 s is het doek altijd weg, ook als site.js niet laadt.
 
 ## Pagina-code
 
