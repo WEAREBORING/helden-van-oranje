@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.23: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.24: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -208,7 +208,7 @@
         muisAan = metMuis && beweeg;
         if (aan) return;
         aan = true;
-        gsap.to(licht, { opacity: 1, duration: 0.8, ease: 'power2.out', overwrite: 'auto' });
+        gsap.to(licht, { opacity: 1, duration: 0.6, ease: 'power2.out', overwrite: 'auto' });
         if (!beweeg) return;
         stralen.style.willChange = 'transform';
         if (!spin) {
@@ -218,10 +218,10 @@
           qs = [gsap.quickTo(stralen, 'x', { duration: 0.9, ease: 'power3.out' }), gsap.quickTo(stralen, 'y', { duration: 0.9, ease: 'power3.out' })];
           if (foto) qs.push(gsap.quickTo(foto, 'x', { duration: 0.7, ease: 'power3.out' }), gsap.quickTo(foto, 'y', { duration: 0.7, ease: 'power3.out' }));
         }
-        // Optrekken vanuit stilstand in plaats van meteen op snelheid
+        // Kort optrekken vanuit stilstand (0.45s), zodat de draai direct merkbaar begint maar niet schokt
         spin.timeScale(Math.max(spin.timeScale(), 0.001)).play();
-        gsap.to(spin, { timeScale: 1, duration: 1.2, ease: 'power2.inOut', overwrite: true });
-        gsap.to(stralen, { scale: 1.06, duration: 1.2, ease: 'power3.out', overwrite: 'auto' });
+        gsap.to(spin, { timeScale: 1, duration: 0.45, ease: 'power2.out', overwrite: true });
+        gsap.to(stralen, { scale: 1.06, duration: 0.6, ease: 'power3.out', overwrite: 'auto' });
         if (foto && muisAan) {
           foto.style.willChange = 'transform';
           // Groeit vanaf de bovenkant, zodat de onderrand bij het verschuiven buiten de kaart blijft
