@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.3: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.4: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,6 +35,18 @@
     s.onload = function () { if (window.gsap) gsapWaiting.forEach(function (f) { f(window.gsap); }); };
     document.head.appendChild(s);
   }
+  // ScrollTrigger van hetzelfde CDN en dezelfde versie als gsap.
+  // shortcut: laadt per aanroep; nu is data-h-kleur de enige, krijgt hij er meer, wacht dan in een rij zoals withGsap
+  function withScrollTrigger(fn) {
+    withGsap(function (gsap) {
+      function go() { gsap.registerPlugin(window.ScrollTrigger); fn(gsap, window.ScrollTrigger); }
+      if (window.ScrollTrigger) return go();
+      var s = document.createElement('script');
+      s.src = 'https://cdn.prod.website-files.com/gsap/3.15.0/ScrollTrigger.min.js';
+      s.onload = function () { if (window.ScrollTrigger) go(); };
+      document.head.appendChild(s);
+    });
+  }
 
   /* data-h-lenis (op body of page-wrapper): smooth scroll met Lenis, als het project dat wil. Afgesproken uitzondering op
      "alleen GSAP": Lenis vlakt alleen het scrollen met muiswiel en trackpad af en laat de gewone scroll staan, dus sticky en
@@ -48,6 +60,8 @@
       var lenis = new window.Lenis({ lerp: 0.09, wheelMultiplier: 0.9, anchors: true, autoRaf: false });
       gsap.ticker.add(function (t) { lenis.raf(t * 1000); });
       gsap.ticker.lagSmoothing(0);
+      // ScrollTrigger (data-h-kleur) laadt los hiervan; zo blijft hij gelijk met het zachte scrollen
+      lenis.on('scroll', function () { if (window.ScrollTrigger) window.ScrollTrigger.update(); });
     };
     document.head.appendChild(s);
   });
@@ -489,25 +503,57 @@
     });
   });
 
-  /* data-h-tickets (Section - Tickets): bij elke paginalading een willekeurige artiest per kant, die naar binnen kijkt.
+  /* data-h-tickets (Section - Tickets): bij elke paginalading twee willekeurige, verschillende artiesten, die altijd naar binnen kijken.
      De pool is een verborgen CMS-lijst met items data-h-tickets-artist en data-h-tickets-kijkt ("Naar links", "Naar rechts"
-     of "Naar voren"). Links komt iemand die naar rechts of naar voren kijkt, rechts iemand die naar links of naar voren kijkt.
-     De vaste foto's in de slots (data-h-tickets-slot="links" en "rechts") blijven staan als de pool leeg is. */
+     of "Naar voren"). Iedereen kan op beide kanten komen: kijkt iemand naar buiten (links-slot en "Naar links", rechts-slot
+     en "Naar rechts"), dan spiegelt GSAP de foto (scaleX -1). De vaste foto's in de slots (data-h-tickets-slot="links" en
+     "rechts") blijven staan als de pool leeg is; met één artiest wisselt alleen links. */
   each('[data-h-tickets]', function (sec) {
     var pool = [].map.call(sec.querySelectorAll('[data-h-tickets-artist]'), function (it) {
       var img = it.querySelector('img');
       return img && img.getAttribute('src') && !img.classList.contains('w-dyn-bind-empty') ? { src: img.getAttribute('src'), alt: img.getAttribute('alt') || '', kijkt: (it.getAttribute('data-h-tickets-kijkt') || '').toLowerCase() } : null;
     }).filter(Boolean);
-    function pick(want, not) {
-      var list = pool.filter(function (p) { return p !== not && (p.kijkt.indexOf(want) > -1 || p.kijkt.indexOf('voren') > -1); });
-      return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+    if (!pool.length) return;
+    var left = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    var right = pool[Math.floor(Math.random() * pool.length)];
+    // Pas wisselen als GSAP er is, anders staat de nieuwe foto even verkeerd om
+    withGsap(function (gsap) {
+      [['links', left], ['rechts', right]].forEach(function (pair) {
+        var img = sec.querySelector('[data-h-tickets-slot="' + pair[0] + '"]');
+        if (!img || !pair[1]) return;
+        img.removeAttribute('srcset'); img.removeAttribute('sizes');
+        img.src = pair[1].src; img.alt = pair[1].alt;
+        gsap.set(img, { scaleX: pair[1].kijkt.indexOf(pair[0]) > -1 ? -1 : 1 });
+      });
+    });
+  });
+
+  /* data-h-kleur (op de onderste van twee secties die hard van kleur wisselen, bijvoorbeeld Section - Impressie): de
+     achtergrond loopt tijdens het scrollen zacht over. Zolang de rand door het beeld schuift (van 75% naar 25% van de
+     hoogte) krijgen beide secties dezelfde mengkleur: over de bovenste komt een laag in de kleur van de onderste die
+     opkomt, over de onderste een laag in de kleur van de bovenste die wegtrekt. De lagen liggen boven de achtergrond
+     (ook een verloop) en onder de inhoud; de kleuren komen uit de berekende stijl: de onderkant van het verloop of de
+     achtergrondkleur van de vorige sectie, en de bovenkant van deze. Bij reduced motion blijft de harde overgang. */
+  var kleurEls = document.querySelectorAll('[data-h-kleur]');
+  if (kleurEls.length && !reduce.matches) withScrollTrigger(function (gsap) {
+    function colors(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
+    function layer(sec, color) {
+      if (getComputedStyle(sec).position === 'static') sec.style.position = 'relative';
+      sec.style.isolation = 'isolate';
+      var d = document.createElement('div');
+      d.setAttribute('aria-hidden', 'true');
+      d.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;z-index:-1;pointer-events:none;background-color:' + color;
+      sec.insertBefore(d, sec.firstChild);
+      return d;
     }
-    var left = pick('rechts'), right = pick('links', left);
-    [['links', left], ['rechts', right]].forEach(function (pair) {
-      var img = sec.querySelector('[data-h-tickets-slot="' + pair[0] + '"]');
-      if (!img || !pair[1]) return;
-      img.removeAttribute('srcset'); img.removeAttribute('sizes');
-      img.src = pair[1].src; img.alt = pair[1].alt;
+    [].forEach.call(kleurEls, function (sec) {
+      var top = sec.previousElementSibling;
+      if (!top) return;
+      var from = colors(top), to = colors(sec);
+      var overTop = layer(top, to[0]), overSec = layer(sec, from[from.length - 1]);
+      gsap.timeline({ scrollTrigger: { trigger: sec, start: 'top 75%', end: 'top 25%', scrub: 0.4 } })
+        .fromTo(overTop, { opacity: 0 }, { opacity: 1, ease: 'none' }, 0)
+        .fromTo(overSec, { opacity: 1 }, { opacity: 0, ease: 'none' }, 0);
     });
   });
 })();
