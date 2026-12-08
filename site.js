@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.8: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.9: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -273,7 +273,8 @@
     }
     function layout() {
       var prevW = W, prevH = H, r = el.getBoundingClientRect();
-      dpr = dprNow(); W = r.width; H = r.height;
+      // Resolutie max 1.5: de canvassen beslaan een hele sectie en worden elk frame gewist en opnieuw getekend
+      dpr = Math.min(dprNow(), 1.5); W = r.width; H = r.height;
       sc = desktop.matches ? W / 1344 : Math.max(W / 1344, 0.58);
       [backCv, frontCv].forEach(function (cv) { if (!cv) return; var pr = cv.parentNode.getBoundingClientRect(); cv.width = Math.round(pr.width * dpr); cv.height = Math.round(pr.height * dpr); });
       var k = sc.toFixed(3) + '|' + dpr;
