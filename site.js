@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.6: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.8: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -206,7 +206,8 @@
 
   /* data-h-confetti: gouden confetti die dwarrelt in het element (binnen een clip-path blijft hij binnen het kader).
      Met de muis blaas je snippers opzij (desktop). Een deel valt vóór de inhoud, de rest erachter
-     (data-h-confetti-share: aandeel vóór, standaard 0.25). data-h-confetti="sectie": voor een hele sectie;
+     (data-h-confetti-share: aandeel vóór, standaard 0.25). data-h-confetti="sectie": voor een hele sectie, met een
+     mask die de confetti aan de boven- en onderrand over 6rem laat in- en uitfaden (geen harde snijlijn);
      anders ligt de achterste laag in het element en de voorste in de ouder ervan.
      data-h-confetti-front: daarnaast af en toe grote snippers die snel voor de tekst langs vliegen (alleen desktop).
      data-h-confetti-count: aantal op 1440 breed (standaard 100). Bij reduced motion geen confetti. */
@@ -231,9 +232,12 @@
     var section = el.getAttribute('data-h-confetti') === 'sectie';
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     if (section) el.style.isolation = 'isolate';
-    var backCv = canvasIn(el, 'top:0;left:0;width:100%;height:100%;' + (section ? 'z-index:-1;' : ''));
+    // Vaste css-mask: geen extra werk per frame
+    var fade = 'linear-gradient(transparent, #000 6rem, #000 calc(100% - 6rem), transparent)';
+    var maskCss = 'mask-image:' + fade + ';-webkit-mask-image:' + fade + ';';
+    var backCv = canvasIn(el, 'top:0;left:0;width:100%;height:100%;' + (section ? 'z-index:-1;' + maskCss : ''));
     var SHARE = num(el, 'data-h-confetti-share', 0.25), flyBy = el.hasAttribute('data-h-confetti-front');
-    var frontCv = section ? canvasIn(el, 'top:0;left:0;width:100%;height:100%;z-index:2;') : canvasIn(el.parentNode, 'top:0;left:0;width:100%;height:100%;z-index:3;');
+    var frontCv = section ? canvasIn(el, 'top:0;left:0;width:100%;height:100%;z-index:2;' + maskCss) : canvasIn(el.parentNode, 'top:0;left:0;width:100%;height:100%;z-index:3;');
     var bctx = backCv.getContext('2d'), fctx = frontCv && frontCv.getContext('2d');
     var W = 0, H = 0, sc = 1, dpr = 1, back = [], front = [], backSprites = [], frontSprites = [], backBake = 1, frontBake = 1, timer = 3.2, T0 = 0, key = '';
     var FRONT_POOL = HVO.loose.concat(HVO.pieces.filter(function (p) { return p[8] > 30; }).slice(0, 18));
@@ -383,11 +387,12 @@
     }
     var lineEndX = Math.min.apply(null, stripes.map(function (s) { return s.pts[s.pts.length - 1][0]; }));
     var st = { front: VX - 90, amp: 0, waveT: 2, phase: 'reveal' };
-    var s = 1, dpr = 1, btnU = 1000, T = [1, 0, 0, 1, 0, 0], bakeCv = null, waveCv = null, shadowCv = null, waveShadowCv = null, bs = 1, sbs = 0.5;
+    var s = 1, dpr = 1, btnU = 1000, T = [1, 0, 0, 1, 0, 0], bakeCv = null, waveCv = null, shadowCv = null, waveShadowCv = null, bs = 1, sbs = 0.5, vx0 = 0, vx1 = 0;
     function mk(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
     function layout() {
       var r = el.getBoundingClientRect();
-      dpr = dprNow(); s = r.width / VW;
+      // Resolutie begrensd op 1.25: de vlag is breder dan het scherm en wordt elk frame opnieuw opgebouwd; op retina zie je het verschil niet
+      dpr = Math.min(dprNow(), 1.25); s = r.width / VW;
       cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * (VH + 2 * PAD) / VH * dpr);
       temp.width = cv.width; temp.height = cv.height;
       T = [s, 0, 0, s, -VX * s, (PAD - VY) * s];
@@ -398,6 +403,10 @@
       bs = dpr * s; sbs = bs / 2;
       bakeCv = mk(Math.ceil(RW * bs), Math.ceil(RH * bs)); waveCv = mk(bakeCv.width, bakeCv.height);
       shadowCv = mk(Math.ceil(RW * sbs), Math.ceil(RH * sbs)); waveShadowCv = mk(shadowCv.width, shadowCv.height);
+      // Alleen het deel dat in het scherm valt golft (in pixels van bakeCv); de rest van de vlag steekt buiten beeld
+      var vw = document.documentElement.clientWidth;
+      vx0 = clamp(Math.floor(-r.left * dpr + VX * bs), 0, bakeCv.width);
+      vx1 = clamp(Math.ceil((vw - r.left) * dpr + VX * bs), vx0, bakeCv.width);
       var c = bakeCv.getContext('2d');
       c.setTransform(bs, 0, 0, bs, 0, 0);
       stripes.forEach(function (x) { c.fillStyle = x.color; c.fill(x.path); });
@@ -433,10 +442,10 @@
     }
     function drawWave(t) {
       var amp = st.amp, wc = waveCv.getContext('2d');
-      wc.setTransform(1, 0, 0, 1, 0, 0); wc.globalCompositeOperation = 'source-over'; wc.clearRect(0, 0, waveCv.width, waveCv.height);
-      var strip = Math.max(2, Math.round(3 * dpr));
-      for (var sx = 0; sx < waveCv.width; sx += strip) {
-        var w = Math.min(strip, waveCv.width - sx);
+      wc.setTransform(1, 0, 0, 1, 0, 0); wc.globalCompositeOperation = 'source-over'; wc.clearRect(vx0, 0, vx1 - vx0, waveCv.height);
+      var strip = Math.max(2, Math.round(6 * dpr));
+      for (var sx = vx0; sx < vx1; sx += strip) {
+        var w = Math.min(strip, vx1 - sx);
         wc.drawImage(bakeCv, sx, 0, w, bakeCv.height, sx, waveOffset((sx + w / 2) / bs, t) * amp * bs, w, bakeCv.height);
       }
       if (amp > 0.01) {
@@ -445,19 +454,20 @@
           var u = (i / n) * waveCv.width / bs, slope = (waveOffset(u + du, t) - waveOffset(u - du, t)) / (2 * du) * amp, a = clamp(Math.abs(slope) * 1.1, 0, 0.07);
           g.addColorStop(i / n, slope > 0 ? 'rgba(0,0,0,' + a.toFixed(3) + ')' : 'rgba(255,255,255,' + (a * 0.8).toFixed(3) + ')');
         }
-        wc.globalCompositeOperation = 'source-atop'; wc.fillStyle = g; wc.fillRect(0, 0, waveCv.width, waveCv.height); wc.globalCompositeOperation = 'source-over';
+        wc.globalCompositeOperation = 'source-atop'; wc.fillStyle = g; wc.fillRect(vx0, 0, vx1 - vx0, waveCv.height); wc.globalCompositeOperation = 'source-over';
       }
-      var sc2 = waveShadowCv.getContext('2d'), sstrip = Math.max(4, Math.round(8 * dpr));
-      sc2.setTransform(1, 0, 0, 1, 0, 0); sc2.clearRect(0, 0, waveShadowCv.width, waveShadowCv.height);
-      for (var x2 = 0; x2 < waveShadowCv.width; x2 += sstrip) {
-        var w2 = Math.min(sstrip, waveShadowCv.width - x2);
+      // De schaduw heeft de halve resolutie (sbs = bs / 2)
+      var sc2 = waveShadowCv.getContext('2d'), sstrip = Math.max(4, Math.round(8 * dpr)), sx0 = Math.floor(vx0 / 2), sx1 = Math.min(waveShadowCv.width, Math.ceil(vx1 / 2));
+      sc2.setTransform(1, 0, 0, 1, 0, 0); sc2.clearRect(sx0, 0, sx1 - sx0, waveShadowCv.height);
+      for (var x2 = sx0; x2 < sx1; x2 += sstrip) {
+        var w2 = Math.min(sstrip, sx1 - x2);
         sc2.drawImage(shadowCv, x2, 0, w2, shadowCv.height, x2, waveOffset((x2 + w2 / 2) / sbs, t) * amp * sbs, w2, shadowCv.height);
       }
       var m = M();
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
       ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-      ctx.drawImage(waveShadowCv, 0, 0, waveShadowCv.width / sbs, waveShadowCv.height / sbs);
-      ctx.drawImage(waveCv, 0, 0, waveCv.width / bs, waveCv.height / bs);
+      if (sx1 > sx0) ctx.drawImage(waveShadowCv, sx0, 0, sx1 - sx0, waveShadowCv.height, sx0 / sbs, 0, (sx1 - sx0) / sbs, waveShadowCv.height / sbs);
+      if (vx1 > vx0) ctx.drawImage(waveCv, vx0, 0, vx1 - vx0, waveCv.height, vx0 / bs, 0, (vx1 - vx0) / bs, waveCv.height / bs);
     }
     layout();
     var rt = 0;
