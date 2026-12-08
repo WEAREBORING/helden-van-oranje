@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.4: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.5: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -528,14 +528,17 @@
     });
   });
 
-  /* data-h-kleur (op de onderste van twee secties die hard van kleur wisselen, bijvoorbeeld Section - Impressie): de
-     achtergrond loopt tijdens het scrollen zacht over. Zolang de rand door het beeld schuift (van 75% naar 25% van de
-     hoogte) krijgen beide secties dezelfde mengkleur: over de bovenste komt een laag in de kleur van de onderste die
-     opkomt, over de onderste een laag in de kleur van de bovenste die wegtrekt. De lagen liggen boven de achtergrond
-     (ook een verloop) en onder de inhoud; de kleuren komen uit de berekende stijl: de onderkant van het verloop of de
-     achtergrondkleur van de vorige sectie, en de bovenkant van deze. Bij reduced motion blijft de harde overgang. */
+  /* data-h-kleur="vorige" (op de onderste van twee secties die hard van kleur wisselen, nu Section - Impressie; de waarde
+     doet niets, maar een leeg attribuut laat Webflow weg): de achtergrond loopt zacht over. Komt de rand tussen de secties
+     op 60% van de schermhoogte, dan speelt een tijdlijn af (0.9s, geen scrub): over de vorige sectie komt een laag in de
+     kleur van deze die opkomt, over deze een laag in de kleur van de vorige die wegtrekt. Beide lagen lopen samen, dus
+     ook tijdens het afspelen heeft de rand aan beide kanten dezelfde kleur. Terug omhoog voorbij dat punt speelt hij
+     terug; laadt de pagina al voorbij het punt (of springt het scrollen erover), dan meteen de eindstand. De lagen liggen
+     boven de achtergrond (ook een verloop) en onder de inhoud; de kleuren komen uit de berekende stijl: de onderkant van
+     het verloop of de achtergrondkleur van de vorige sectie, en de bovenkant van deze. Bij reduced motion blijft de harde
+     overgang. */
   var kleurEls = document.querySelectorAll('[data-h-kleur]');
-  if (kleurEls.length && !reduce.matches) withScrollTrigger(function (gsap) {
+  if (kleurEls.length && !reduce.matches) withScrollTrigger(function (gsap, ScrollTrigger) {
     function colors(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
     function layer(sec, color) {
       if (getComputedStyle(sec).position === 'static') sec.style.position = 'relative';
@@ -551,9 +554,13 @@
       if (!top) return;
       var from = colors(top), to = colors(sec);
       var overTop = layer(top, to[0]), overSec = layer(sec, from[from.length - 1]);
-      gsap.timeline({ scrollTrigger: { trigger: sec, start: 'top 75%', end: 'top 25%', scrub: 0.4 } })
-        .fromTo(overTop, { opacity: 0 }, { opacity: 1, ease: 'none' }, 0)
-        .fromTo(overSec, { opacity: 1 }, { opacity: 0, ease: 'none' }, 0);
+      var tl = gsap.timeline({ paused: true, defaults: { duration: 0.9, ease: 'power2.inOut' } })
+        .fromTo(overTop, { opacity: 0 }, { opacity: 1 }, 0)
+        .fromTo(overSec, { opacity: 1 }, { opacity: 0 }, 0);
+      ScrollTrigger.create({ trigger: sec, start: 'top 60%', end: 'max',
+        // Meer dan een half scherm voorbij het punt: de pagina laadde daar of het scrollen sprong erover
+        onEnter: function (self) { if (self.scroll() - self.start > innerHeight / 2) tl.progress(1); else tl.play(); },
+        onLeaveBack: function () { tl.reverse(); } });
     });
   });
 })();
