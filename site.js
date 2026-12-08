@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.12: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.13: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -585,7 +585,11 @@
       probe.style.display = 'none'; sec.appendChild(probe);
       function color(v, a) { probe.style.color = 'var(' + v + ')'; var c = getComputedStyle(probe).color; return a == null ? c : c.replace('rgb(', 'rgba(').replace(')', ', ' + a + ')'); }
       var white = color('--_theme---surface--white'), accent = color('--_theme---text--accent');
-      var shadow = '0 0.5rem 0.75rem ' + color('--_theme---text--dark', 0.25), shadowOff = '0 0 0 ' + color('--_theme---text--dark', 0);
+      // Schaduw aan en uit in precies dezelfde vorm (kleur eerst, px, zoals de browser hem teruggeeft), alleen de dekking verschilt:
+      // GSAP kan dan vloeiend interpoleren. Maten 0.5rem en 0.75rem, omgerekend met de huidige root-fontgrootte.
+      var rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      function shadowOf(a) { return color('--_theme---text--dark', a) + ' 0px ' + 0.5 * rem + 'px ' + 0.75 * rem + 'px 0px'; }
+      var shadow = shadowOf(0.25), shadowOff = shadowOf(0);
       var band = color('--_theme---surface--white', 0.15), bandOff = color('--_theme---surface--white', 0);
       // Gedempte kaart: het kaartvlak voor 45% gemengd met het oranje verloop van de sectie op de hoogte van de kaart
       function rgb(c) { return c.match(/[\d.]+/g).slice(0, 3).map(Number); }
@@ -595,7 +599,7 @@
         var a = grad[0], z = grad[grad.length - 1], c = rgb(bg);
         return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(0.45 * c[i] + 0.55 * (a[i] + (z[i] - a[i]) * t)); }).join(', ') + ')';
       }
-      var dur = reduce.matches ? 0 : 0.25, active = null, touch = false;
+      var dur = reduce.matches ? 0 : 0.25, active = null, last = null, touch = false;
       // Beginwaarde per element en eigenschap onthouden (uit de class); terug naar die waarde, daarna de inline stijl weg
       function orig(el, k) {
         if (el._tt && k in el._tt) return el._tt[k];
@@ -615,6 +619,7 @@
       function on(c) {
         if (active === c) return;
         active = c;
+        var prev = last; last = c;
         var big = { fontSize: orig(labels[0], 'fontSize'), fontWeight: orig(labels[0], 'fontWeight') };
         labels.forEach(function (l, i) {
           var edge = i === c.s || i === c.e;
@@ -624,7 +629,8 @@
         heads.forEach(function (h, i) { tw(h, { opacity: i === c.stage ? 1 : 0.6 }); });
         cards.forEach(function (d) {
           var me = d === c;
-          gsap.set(d.item, { position: 'relative', zIndex: me ? 1 : 0 });
+          // De vorige kaart blijft boven zijn buren zolang zijn schaduw nog wegfadet
+          gsap.set(d.item, { position: 'relative', zIndex: me ? 2 : d === prev ? 1 : 0 });
           tw(d.link, { backgroundColor: me ? white : dimmed(d.link, orig(d.link, 'backgroundColor')), boxShadow: me ? shadow : shadowOff });
           if (d.name) tw(d.name, { opacity: me ? 1 : 0.45 });
           tw(d.time, { opacity: me ? 1 : orig(d.time, 'opacity') * 0.45, color: me ? accent : orig(d.time, 'color') });
@@ -634,7 +640,8 @@
         if (!active) return;
         active = null;
         labels.concat(lines, heads, links, texts, names.filter(Boolean)).forEach(back);
-        cards.forEach(function (d) { gsap.set(d.item, { clearProps: 'position,zIndex' }); });
+        // De kaart blijft boven zijn buren tot de schaduw weg is; daarna pas opruimen (tenzij er intussen weer een kaart uitlicht)
+        gsap.delayedCall(dur, function () { if (!active) cards.forEach(function (d) { gsap.set(d.item, { clearProps: 'position,zIndex' }); }); });
       }
       sec.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; }, true);
       document.addEventListener('pointerdown', function (e) { if (e.pointerType !== 'mouse' && !sec.contains(e.target)) off(); });
