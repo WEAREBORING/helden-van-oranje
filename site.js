@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.2: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.3: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -191,8 +191,10 @@
   });
 
   /* data-h-confetti: gouden confetti die dwarrelt in het element (binnen een clip-path blijft hij binnen het kader).
-     Met de muis blaas je snippers opzij (desktop). data-h-confetti="sectie": achter de inhoud van een hele sectie.
-     data-h-confetti-front: ook af en toe snippers vóór de inhoud langs (in de ouder van het element, alleen desktop).
+     Met de muis blaas je snippers opzij (desktop). Een deel valt vóór de inhoud, de rest erachter
+     (data-h-confetti-share: aandeel vóór, standaard 0.25). data-h-confetti="sectie": voor een hele sectie;
+     anders ligt de achterste laag in het element en de voorste in de ouder ervan.
+     data-h-confetti-front: daarnaast af en toe grote snippers die snel voor de tekst langs vliegen (alleen desktop).
      data-h-confetti-count: aantal op 1440 breed (standaard 100). Bij reduced motion geen confetti. */
   var confettiEls = document.querySelectorAll('[data-h-confetti]');
   var wind = { x: -1e4, y: -1e4, vx: 0, vy: 0, t: 0 };
@@ -216,7 +218,8 @@
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     if (section) el.style.isolation = 'isolate';
     var backCv = canvasIn(el, 'top:0;left:0;width:100%;height:100%;' + (section ? 'z-index:-1;' : ''));
-    var frontCv = el.hasAttribute('data-h-confetti-front') && el.parentNode ? canvasIn(el.parentNode, 'top:0;left:0;width:100%;height:100%;z-index:3;') : null;
+    var SHARE = num(el, 'data-h-confetti-share', 0.25), flyBy = el.hasAttribute('data-h-confetti-front');
+    var frontCv = section ? canvasIn(el, 'top:0;left:0;width:100%;height:100%;z-index:2;') : canvasIn(el.parentNode, 'top:0;left:0;width:100%;height:100%;z-index:3;');
     var bctx = backCv.getContext('2d'), fctx = frontCv && frontCv.getContext('2d');
     var W = 0, H = 0, sc = 1, dpr = 1, back = [], front = [], backSprites = [], frontSprites = [], backBake = 1, frontBake = 1, timer = 3.2, T0 = 0, key = '';
     var FRONT_POOL = HVO.loose.concat(HVO.pieces.filter(function (p) { return p[8] > 30; }).slice(0, 18));
@@ -241,7 +244,7 @@
       var p = base({ s: Math.floor(Math.random() * backSprites.length), z: rand(0.8, 1.15), r: rand(0, TAU), f: rand(0, TAU) });
       p.fall = rand(38, 92) * p.z * sc;
       p.x = rand(0, W); p.y = seed ? rand(-H * 0.9, H) : -rand(30, 80) * sc;
-      p.vx = 0; p.vy = p.fall;
+      p.vx = 0; p.vy = p.fall; p.over = Math.random() < SHARE;
       return p;
     }
     function newFront() {
@@ -259,7 +262,7 @@
       if (k !== key) {
         key = k; backBake = sc * dpr * 1.15 * SIZE; frontBake = sc * dpr * 1.9 * SIZE;
         backSprites = HVO.pieces.map(function (p) { return bake(p, backBake); });
-        frontSprites = frontCv ? FRONT_POOL.map(function (p) { return bake(p, frontBake); }) : [];
+        frontSprites = flyBy ? FRONT_POOL.map(function (p) { return bake(p, frontBake); }) : [];
       }
       if (!back.length) {
         var n = Math.max(desktop.matches ? 20 : 40, Math.round(COUNT * (W * H) / (1344 * 688 * sc * sc)));
@@ -300,10 +303,11 @@
         }
       }
     }
-    function draw(ctx, cv, list, sprites, bk, ox, oy) {
+    function draw(ctx, cv, list, sprites, bk, ox, oy, keep, clear) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, cv.width, cv.height);
+      if (clear) ctx.clearRect(0, 0, cv.width, cv.height);
       list.forEach(function (p) {
+        if (keep && !keep(p)) return;
         var spr = sprites[p.s];
         if (!spr) return;
         var m = p.z * SIZE * sc * dpr / bk, cr = Math.cos(p.r), sn = Math.sin(p.r), fy = Math.cos(p.f), backSide = fy < 0;
@@ -322,13 +326,14 @@
       wind.vx *= Math.exp(-7 * dt); wind.vy *= Math.exp(-7 * dt);
       var r = el.getBoundingClientRect();
       step(back, dt, false, r);
-      draw(bctx, backCv, back, backSprites, backBake, 0, 0);
-      if (frontCv && desktop.matches) {
+      var pr = frontCv.parentNode.getBoundingClientRect(), ox = r.left - pr.left, oy = r.top - pr.top;
+      draw(bctx, backCv, back, backSprites, backBake, 0, 0, function (p) { return !p.over; }, true);
+      draw(fctx, frontCv, back, backSprites, backBake, ox, oy, function (p) { return p.over; }, true);
+      if (flyBy && desktop.matches) {
         timer -= dt;
         if (timer <= 0) { front.push(newFront()); timer = rand(2.8, 6.5); }
         step(front, dt, true, r);
-        var pr = frontCv.parentNode.getBoundingClientRect();
-        draw(fctx, frontCv, front, frontSprites, frontBake, r.left - pr.left, r.top - pr.top);
+        draw(fctx, frontCv, front, frontSprites, frontBake, ox, oy, null, false);
       }
     });
   });
