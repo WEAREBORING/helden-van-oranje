@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.16: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.17: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -849,6 +849,22 @@
         if (bar) gsap.to(bar, { rotation: open ? 90 : 0, duration: d, ease: 'power2.inOut', overwrite: true });
       });
     });
+  });
+
+  /* data-h-video-stop (op de native Modal van Webflow, een <dialog>; nu de aftermovie-popup impressie_modal in Section -
+     Impressie op Over ons). Een gesloten dialog verbergt een YouTube-iframe alleen, het geluid speelt door: bij sluiten
+     (kruisje, Escape of klik naast de popup) zet deze module de src van elke iframe opnieuw en pauzeert hij een <video>.
+     Zolang de dialog open is staat Lenis stil, zodat de pagina erachter niet meescrolt; geen overflow hidden, dus de
+     scrollbalk blijft staan (scrollbar-gutter in de head). Geen animatie, dus niets met reduced motion. */
+  each('[data-h-video-stop]', function (dlg) {
+    dlg.addEventListener('close', function () {
+      [].forEach.call(dlg.querySelectorAll('iframe[src]'), function (f) { var s = f.src; f.src = 'about:blank'; f.src = s; });
+      [].forEach.call(dlg.querySelectorAll('video'), function (v) { v.pause(); });
+    });
+    // Openen gaat via commandfor van Webflow (geen eigen event): kijk naar het attribuut open
+    new MutationObserver(function () {
+      if (hvoLenis) { if (dlg.open) hvoLenis.stop(); else hvoLenis.start(); }
+    }).observe(dlg, { attributes: true, attributeFilter: ['open'] });
   });
 
   /* data-h-anker-spy (Section - FAQ, op het blok met de categorie-navigatie en de kaarten): van de links naar een #anker in
