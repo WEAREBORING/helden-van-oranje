@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.11: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.12: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -548,7 +548,8 @@
      5rem-rijen) en een kop [data-h-timetable-head] in dezelfde volgorde. Een kaart leest de tijden uit
      [data-h-timetable-start] en [data-h-timetable-eind] (UU:MM; voor 12:00 telt als na middernacht) en krijgt grid-row
      op zijn CMS-item; de items staan daarna op tijd in de DOM, voor de tabvolgorde. Uitlichten (GSAP, 0.25s): de kaart wit
-     met oranje speeltijd en schaduw, de andere kaarten 45%, de kop van het andere podium 60%; de labels van begin tot eind
+     met oranje speeltijd en schaduw, de andere kaarten gedempt tot 45% (dekkend: het vlak krijgt de mengkleur met het oranje
+     erachter en alleen de tekst vervaagt, zodat de lijnen nooit door een kaart schijnen), de kop van het andere podium 60%; de labels van begin tot eind
      helder, begin en eind groot en vet met een lichte band, de rest 25%; de lijnen op begin en eind wit, ertussen 60%,
      de rest 12%. Op touch opent de eerste tik het uitlichten en de tweede de artiestpagina. Bij reduced motion zonder
      animatie, wel dezelfde staat. */
@@ -571,14 +572,14 @@
         var item = link.closest('.w-dyn-item') || link;
         item.style.gridRow = (s + 1) + ' / ' + (e + 1);
         placed.push({ item: item, s: s });
-        cards.push({ link: link, time: st.parentNode, item: item, stage: si, s: s, e: e });
+        cards.push({ link: link, name: link.firstElementChild, time: st.parentNode, item: item, stage: si, s: s, e: e });
       });
       placed.sort(function (a, b) { return a.s - b.s; }).forEach(function (p) { p.item.parentNode.appendChild(p.item); });
     });
     if (!cards.length) return;
     withGsap(function (gsap) {
       var labels = ticks.map(function (t) { return t.lastElementChild; }), lines = ticks.map(function (t) { return t.firstElementChild; });
-      var links = cards.map(function (c) { return c.link; }), texts = cards.map(function (c) { return c.time; });
+      var links = cards.map(function (c) { return c.link; }), texts = cards.map(function (c) { return c.time; }), names = cards.map(function (c) { return c.name; });
       // Kleuren uit de variabelen (rgb), via een verborgen element
       var probe = document.createElement('i');
       probe.style.display = 'none'; sec.appendChild(probe);
@@ -586,6 +587,14 @@
       var white = color('--_theme---surface--white'), accent = color('--_theme---text--accent');
       var shadow = '0 0.5rem 0.75rem ' + color('--_theme---text--dark', 0.25), shadowOff = '0 0 0 ' + color('--_theme---text--dark', 0);
       var band = color('--_theme---surface--white', 0.15), bandOff = color('--_theme---surface--white', 0);
+      // Gedempte kaart: het kaartvlak voor 45% gemengd met het oranje verloop van de sectie op de hoogte van de kaart
+      function rgb(c) { return c.match(/[\d.]+/g).slice(0, 3).map(Number); }
+      var grad = (getComputedStyle(sec).backgroundImage.match(/rgba?\([^)]*\)/g) || [getComputedStyle(sec).backgroundColor]).map(rgb);
+      function dimmed(el, bg) {
+        var r = sec.getBoundingClientRect(), b = el.getBoundingClientRect(), t = clamp((b.top + b.height / 2 - r.top) / r.height, 0, 1);
+        var a = grad[0], z = grad[grad.length - 1], c = rgb(bg);
+        return 'rgb(' + [0, 1, 2].map(function (i) { return Math.round(0.45 * c[i] + 0.55 * (a[i] + (z[i] - a[i]) * t)); }).join(', ') + ')';
+      }
       var dur = reduce.matches ? 0 : 0.25, active = null, touch = false;
       // Beginwaarde per element en eigenschap onthouden (uit de class); terug naar die waarde, daarna de inline stijl weg
       function orig(el, k) {
@@ -616,14 +625,15 @@
         cards.forEach(function (d) {
           var me = d === c;
           gsap.set(d.item, { position: 'relative', zIndex: me ? 1 : 0 });
-          tw(d.link, { opacity: me ? 1 : 0.45, backgroundColor: me ? white : orig(d.link, 'backgroundColor'), boxShadow: me ? shadow : shadowOff });
-          tw(d.time, { opacity: me ? 1 : orig(d.time, 'opacity'), color: me ? accent : orig(d.time, 'color') });
+          tw(d.link, { backgroundColor: me ? white : dimmed(d.link, orig(d.link, 'backgroundColor')), boxShadow: me ? shadow : shadowOff });
+          if (d.name) tw(d.name, { opacity: me ? 1 : 0.45 });
+          tw(d.time, { opacity: me ? 1 : orig(d.time, 'opacity') * 0.45, color: me ? accent : orig(d.time, 'color') });
         });
       }
       function off() {
         if (!active) return;
         active = null;
-        labels.concat(lines, heads, links, texts).forEach(back);
+        labels.concat(lines, heads, links, texts, names.filter(Boolean)).forEach(back);
         cards.forEach(function (d) { gsap.set(d.item, { clearProps: 'position,zIndex' }); });
       }
       sec.addEventListener('pointerdown', function (e) { touch = e.pointerType !== 'mouse'; }, true);
