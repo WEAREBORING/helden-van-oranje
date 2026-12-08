@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.28: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.29: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1214,29 +1214,10 @@
      sectie. Komt de onderrand van deze sectie in beeld voordat de tijdlijn klaar is (snel scrollen), dan springt hij
      naar de eindstand, zodat er nooit een naad is met wat eronder ligt. De confetti van deze sectie (data-h-confetti="sectie") is onzichtbaar
      en staat stil tot de overgang speelt, en komt dan in dezelfde tijdlijn op (een derde van de duur later). Bij reduced motion blijft de
-     harde overgang. */
-  /* data-h-kleur="verloop" (op Global - Footer): geen tijdlijn maar een vaste, zachte overgang. Bovenaan de footer komt
-     een laag zo hoog als zijn padding-top die van de kleur onderaan de vorige sectie (de laatste sectie in main) naar de
-     kleur bovenaan de footer loopt. Zonder padding-top (variant Onder tickets, direct onder Section - Tickets) of als de
-     kleuren gelijk zijn, gebeurt er niets. Werkt ook bij reduced motion (er beweegt niets). */
-  function kleurVan(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
-  each('[data-h-kleur="verloop"]', function (sec) {
-    var top = sec.previousElementSibling;
-    if (top && top.tagName === 'MAIN') top = top.lastElementChild;
-    var h = parseFloat(getComputedStyle(sec).paddingTop);
-    if (!top || !h) return;
-    var a = kleurVan(top), b = kleurVan(sec);
-    a = a[a.length - 1]; b = b[0];
-    if (a === b || /rgba\(0, 0, 0, 0\)/.test(a)) return;
-    if (getComputedStyle(sec).position === 'static') sec.style.position = 'relative';
-    sec.style.isolation = 'isolate';
-    var d = document.createElement('div');
-    d.setAttribute('aria-hidden', 'true');
-    d.style.cssText = 'position:absolute;top:0;left:0;width:100%;z-index:-1;pointer-events:none;height:' + h + 'px;background-image:linear-gradient(180deg,' + a + ',' + b + ')';
-    sec.insertBefore(d, sec.firstChild);
-  });
-
-  var kleurEls = document.querySelectorAll('[data-h-kleur]:not([data-h-kleur="verloop"])');
+     harde overgang. Op Global - Footer (die na main staat) is de vorige de laatste sectie in main; daar gebeurt niets als
+     de kleur op de rand gelijk is (onder Section - Tickets) of als de tekstkleur verschilt (juridische pagina's: de donkere
+     tekst op crème zou even op blauw staan), dan blijft de rand hard. */
+  var kleurEls = document.querySelectorAll('[data-h-kleur]');
   // Confetti van de sectie (de canvassen van data-h-confetti="sectie") meteen verbergen, nog voor ScrollTrigger laadt: geen flits
   if (!reduce.matches) [].forEach.call(kleurEls, function (sec) { [].forEach.call(sec.querySelectorAll(':scope > canvas'), function (c) { c.style.opacity = '0'; }); });
   // Duur van de kleurovergang in seconden; de confetti en data-h-kleur-mee schalen mee
@@ -1253,9 +1234,11 @@
       return d;
     }
     [].forEach.call(kleurEls, function (sec) {
-      var top = sec.previousElementSibling;
+      var top = sec.previousElementSibling, naMain = top && top.tagName === 'MAIN';
+      if (naMain) top = top.lastElementChild;
       if (!top) return;
       var from = colors(top), to = colors(sec);
+      if (naMain && (from[from.length - 1] === to[0] || getComputedStyle(top).color !== getComputedStyle(sec).color)) return;
       var overTop = layer(top, to[0]), overSec = layer(sec, from[from.length - 1]);
       var tl = gsap.timeline({ paused: true, defaults: { duration: KLEUR_DUUR, ease: 'power2.inOut' } })
         .fromTo(overTop, { opacity: 0 }, { opacity: 1 }, 0)
