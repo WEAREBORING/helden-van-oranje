@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.22: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.23: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -179,6 +179,79 @@
       });
     });
   });
+  /* data-h-artiest-hover (Item - Artiest, op de link artist-card_link): bij hover draaien de stralen
+     (data-h-artiest-hover-stralen) langzaam rond, schalen een fractie op en lichten op vanuit het midden; de foto
+     (data-h-artiest-hover-foto) parallaxt mee met de muis, de stralen een fractie tegengesteld. Hover-uit: het draaien
+     remt af en blijft staan waar het is, het licht dooft, de foto gaat terug. Toetsenbordfocus: alleen de stralen.
+     Alleen met muis op desktop; reduced motion: alleen het oplichten. De stralenlaag is ruim groter dan de kaart
+     (482% breed, vierkant), dus bij draaien komen de hoeken nooit in beeld. */
+  var artiestHovers = document.querySelectorAll('[data-h-artiest-hover]');
+  if (artiestHovers.length) withGsap(function (gsap) {
+    var muis = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 992px)');
+    var RONDE = 24, FOTO = 0.025, STRALEN = 0.012; // seconden per volle draai; parallax als deel van de kaartbreedte
+    [].forEach.call(artiestHovers, function (card) {
+      var stralen = card.querySelector('[data-h-artiest-hover-stralen]');
+      var foto = card.querySelector('[data-h-artiest-hover-foto]');
+      if (!stralen) return;
+      // Het licht: dezelfde stralen nog drie keer plus een zachte gloed, alleen rond het midden (masker). Een kind van de
+      // stralenlaag (40% ervan, gecentreerd), zodat hij meedraait; de SVG is wit op 5%, dus vier lagen lichten duidelijk op
+      var licht = document.createElement('div'), svg = getComputedStyle(stralen).backgroundImage, mask = 'radial-gradient(circle closest-side,black 30%,transparent)';
+      licht.setAttribute('aria-hidden', 'true');
+      licht.style.cssText = 'position:absolute;left:30%;top:30%;width:40%;height:40%;pointer-events:none;opacity:0;' +
+        'background-image:radial-gradient(circle closest-side,rgb(255 255 255/.2),transparent),' + [svg, svg, svg].join(',') + ';' +
+        'background-size:100% 100%,250% 250%,250% 250%,250% 250%;background-position:50% 50%;background-repeat:no-repeat;' +
+        '-webkit-mask-image:' + mask + ';mask-image:' + mask;
+      stralen.appendChild(licht);
+      var spin = null, aan = false, muisAan = false, qs = null;
+      function start(metMuis) {
+        var beweeg = !reduce.matches;
+        muisAan = metMuis && beweeg;
+        if (aan) return;
+        aan = true;
+        gsap.to(licht, { opacity: 1, duration: 0.8, ease: 'power2.out', overwrite: 'auto' });
+        if (!beweeg) return;
+        stralen.style.willChange = 'transform';
+        if (!spin) {
+          // Translate in % zoals in de class, zodat GSAP hem niet als px vastzet
+          gsap.set(stralen, { xPercent: -50, yPercent: -50, x: 0, y: 0 });
+          spin = gsap.to(stralen, { rotation: '+=360', duration: RONDE, ease: 'none', repeat: -1, paused: true });
+          qs = [gsap.quickTo(stralen, 'x', { duration: 0.9, ease: 'power3.out' }), gsap.quickTo(stralen, 'y', { duration: 0.9, ease: 'power3.out' })];
+          if (foto) qs.push(gsap.quickTo(foto, 'x', { duration: 0.7, ease: 'power3.out' }), gsap.quickTo(foto, 'y', { duration: 0.7, ease: 'power3.out' }));
+        }
+        // Optrekken vanuit stilstand in plaats van meteen op snelheid
+        spin.timeScale(Math.max(spin.timeScale(), 0.001)).play();
+        gsap.to(spin, { timeScale: 1, duration: 1.2, ease: 'power2.inOut', overwrite: true });
+        gsap.to(stralen, { scale: 1.06, duration: 1.2, ease: 'power3.out', overwrite: 'auto' });
+        if (foto && muisAan) {
+          foto.style.willChange = 'transform';
+          // Groeit vanaf de bovenkant, zodat de onderrand bij het verschuiven buiten de kaart blijft
+          gsap.to(foto, { scale: 1.035, transformOrigin: '50% 0%', duration: 0.9, ease: 'power3.out', overwrite: 'auto' });
+        }
+      }
+      function stop() {
+        if (!aan) return;
+        aan = false; muisAan = false;
+        gsap.to(licht, { opacity: 0, duration: 1, ease: 'power2.out', overwrite: 'auto' });
+        if (!spin) return;
+        gsap.to(spin, { timeScale: 0, duration: 1.8, ease: 'power2.out', overwrite: true, onComplete: function () { spin.pause(); stralen.style.willChange = ''; } });
+        gsap.to(stralen, { scale: 1, duration: 1.2, ease: 'power3.out', overwrite: 'auto' });
+        qs.forEach(function (q) { q(0); });
+        if (foto) gsap.to(foto, { scale: 1, duration: 0.9, ease: 'power3.out', overwrite: 'auto', onComplete: function () { if (!aan) foto.style.willChange = ''; } });
+      }
+      card.addEventListener('mouseenter', function () { if (muis.matches) start(true); });
+      card.addEventListener('mousemove', function (e) {
+        if (!muisAan || !qs) return;
+        var box = card.getBoundingClientRect(), w = box.width;
+        var nx = clamp((e.clientX - box.left) / box.width * 2 - 1, -1, 1), ny = clamp((e.clientY - box.top) / box.height * 2 - 1, -1, 1);
+        qs[0](-nx * w * STRALEN); qs[1](-ny * w * STRALEN);
+        if (qs[2]) { qs[2](nx * w * FOTO); qs[3](ny * w * FOTO); }
+      });
+      card.addEventListener('mouseleave', function () { if (!card.matches(':focus-visible')) stop(); });
+      card.addEventListener('focus', function () { if (card.matches(':focus-visible')) start(false); });
+      card.addEventListener('blur', function () { if (!card.matches(':hover')) stop(); });
+    });
+  });
+
   /* Gedeeld voor de canvas-animaties: alles loopt op de ticker van GSAP en alleen als het element in beeld is. */
   function onTicker(el, fn) {
     withGsap(function (gsap) {
