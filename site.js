@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.21: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.22: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -135,33 +135,7 @@
     });
     document.addEventListener('click', function (e) { if (!nav.contains(e.target)) { closeDrops(); setMenu(false); } });
 
-    /* Sticky: de nav staat in Webflow vast bovenaan (Transparant: position fixed over de hero, Oranje: position sticky in
-       de flow), dus de hoogte is er vanaf de eerste paint. Voorbij 2,5rem scroll krijgt de transparante nav de kleur van het
-       embleem (dezelfde variabele als de variant Oranje) en wordt het embleem 75% (vanaf de bovenkant, hangt dan minder
-       ver onder de balk); terug bovenaan weer transparant en vol formaat. GSAP 0.3s power2.out, bij reduced motion meteen.
-       Ankers vallen niet onder de nav: scroll-padding-top in site.css, die Lenis ook gebruikt. */
-    var logo = nav.querySelector('.nav_logo');
-    withGsap(function (gsap) {
-      var vol = getComputedStyle(nav).backgroundColor;
-      var leeg = /rgba\(.*,\s*0\)$/.test(vol) || vol === 'transparent';
-      var kleur = logo ? getComputedStyle(logo).backgroundColor : vol;
-      var uit = kleur.replace(/^rgba?\(([^,]+,[^,]+,[^,)]+).*$/, 'rgba($1, 0)');
-      // GSAP neemt de translateX(-50%) van Webflow over, anders zet hij hem om naar vaste px
-      if (logo) gsap.set(logo, { xPercent: -50, x: 0, transformOrigin: '50% 0%' });
-      // Van dezelfde kleur met alpha 0, anders loopt de fade via een donkere tint
-      if (leeg) gsap.set(nav, { backgroundColor: uit });
-      var aan = null;
-      function check() {
-        var nu = scrollY > parseFloat(getComputedStyle(root).fontSize) * 2.5;
-        if (nu === aan) return;
-        var d = aan === null || reduce.matches ? 0 : 0.3;
-        aan = nu;
-        if (leeg) gsap.to(nav, { backgroundColor: nu ? kleur : uit, duration: d, ease: 'power2.out', overwrite: true });
-        if (logo) gsap.to(logo, { scale: nu ? 0.75 : 1, duration: d, ease: 'power2.out', overwrite: true });
-      }
-      addEventListener('scroll', check, { passive: true });
-      check();
-    });
+    // Sticky en altijd oranje staat in Webflow (nav_component); ankers onder de nav via scroll-padding-top in site.css
   });
 
   /* data-h-hover: hover-animatie met GSAP, alleen op desktop met muis.
