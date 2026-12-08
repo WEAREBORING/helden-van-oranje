@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.14: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.15: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -655,6 +655,65 @@
         // Touch: eerste tik licht uit, tweede tik volgt de link
         c.link.addEventListener('click', function (e) { if (touch && active !== c) { e.preventDefault(); on(c); } });
       });
+    });
+  });
+
+  /* data-h-accordion (Item - FAQ): vraag en antwoord als accordeon. In het item een knop [data-h-accordion-toggle] (een echte
+     button: klik, Enter en spatie werken vanzelf) en een paneel [data-h-accordion-panel]. site.js geeft de knop aria-expanded
+     en aria-controls, het paneel een id, en sluit het paneel (hidden); zonder site.js staan de antwoorden dus open. GSAP
+     animeert de hoogte (0.4s) en draait de verticale streep van het plusje [data-h-accordion-v] 90 graden tot een min.
+     Daarna rekent ScrollTrigger (data-h-kleur) de posities opnieuw uit. Bij reduced motion zonder animatie. */
+  var accN = 0;
+  each('[data-h-accordion]', function (item) {
+    var btn = item.querySelector('[data-h-accordion-toggle]'), panel = item.querySelector('[data-h-accordion-panel]');
+    if (!btn || !panel) return;
+    var bar = item.querySelector('[data-h-accordion-v]');
+    if (!panel.id) panel.id = 'h-accordion-' + (++accN);
+    btn.setAttribute('aria-controls', panel.id);
+    btn.setAttribute('aria-expanded', 'false');
+    panel.hidden = true;
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(open));
+      withGsap(function (gsap) {
+        var d = reduce.matches ? 0 : 0.4;
+        function done() { if (!open) panel.hidden = true; gsap.set(panel, { clearProps: 'height' }); if (window.ScrollTrigger) window.ScrollTrigger.refresh(); }
+        if (open && panel.hidden) { panel.hidden = false; gsap.set(panel, { height: 0 }); }
+        gsap.to(panel, { height: open ? 'auto' : 0, duration: d, ease: 'power2.inOut', overwrite: true, onComplete: done });
+        if (bar) gsap.to(bar, { rotation: open ? 90 : 0, duration: d, ease: 'power2.inOut', overwrite: true });
+      });
+    });
+  });
+
+  /* data-h-anker-spy (Section - FAQ, op het blok met de categorie-navigatie en de kaarten): van de links naar een #anker in
+     dit blok kleurt die van het onderdeel dat nu in beeld is oranje (--_theme---text--accent) en krijgt aria-current: het
+     laatste doel waarvan de bovenkant boven 40% van de schermhoogte staat. GSAP, 0.2s; bij reduced motion zonder animatie. */
+  each('[data-h-anker-spy]', function (box) {
+    var links = [], targets = [];
+    [].forEach.call(box.querySelectorAll('a[href^="#"]'), function (a) {
+      var t = a.getAttribute('href').length > 1 && document.getElementById(a.getAttribute('href').slice(1));
+      if (t) { links.push(a); targets.push(t); }
+    });
+    if (!links.length) return;
+    withGsap(function (gsap) {
+      var probe = document.createElement('i');
+      probe.style.display = 'none'; box.appendChild(probe);
+      probe.style.color = 'var(--_theme---text--accent)';
+      var accent = getComputedStyle(probe).color, rest = getComputedStyle(links[0]).color;
+      var current = -1, queued = false;
+      function update() {
+        queued = false;
+        var line = innerHeight * 0.4, idx = 0;
+        targets.forEach(function (t, i) { if (t.getBoundingClientRect().top <= line) idx = i; });
+        if (idx === current) return;
+        current = idx;
+        links.forEach(function (a, i) {
+          if (i === idx) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+          gsap.to(a, { color: i === idx ? accent : rest, duration: reduce.matches ? 0 : 0.2, overwrite: true });
+        });
+      }
+      addEventListener('scroll', function () { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+      update();
     });
   });
 

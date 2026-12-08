@@ -43,6 +43,11 @@
   </div></div>
 </section>
 
+<div data-h-accordion="item">
+  <h4><button type="button" data-h-accordion-toggle="knop">Vraag <span data-h-accordion-v="streep">+</span></button></h4>
+  <div data-h-accordion-panel="antwoord"><p>Antwoord</p></div>
+</div>
+
 <p id="result">Bezig...</p>
 
 <script src="../site.js"></script>
@@ -70,6 +75,10 @@
   checks['timetable: rij uit begin- en eindtijd'] = document.getElementById('tt-laat').style.gridRow.replace(/ /g, '') === '3/5' && document.getElementById('tt-vroeg').style.gridRow.replace(/ /g, '') === '1/2';
   checks['timetable: te vroeg blijft zonder rij'] = document.getElementById('tt-fout').style.gridRow === '';
   checks['timetable: op tijd in de DOM'] = document.getElementById('tt-vroeg').nextElementSibling.id === 'tt-laat';
+  var accBtn = document.querySelector('[data-h-accordion-toggle]'), accPanel = document.querySelector('[data-h-accordion-panel]');
+  checks['accordeon: dicht met aria'] = accPanel.hidden && accBtn.getAttribute('aria-expanded') === 'false' && accBtn.getAttribute('aria-controls') === accPanel.id;
+  accBtn.click();
+  checks['accordeon: klik opent'] = accBtn.getAttribute('aria-expanded') === 'true';
   var failed = Object.keys(checks).filter(function (k) { return !checks[k]; });
   document.getElementById('result').textContent = failed.length ? 'MISLUKT: ' + failed.join(', ') : 'Alle ' + Object.keys(checks).length + ' controles groen';
 </script>
