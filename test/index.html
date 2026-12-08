@@ -33,6 +33,16 @@
   <div class="menu" data-h-nav-menu><a href="#">Link</a></div>
 </nav>
 
+<section data-h-timetable="t">
+  <div data-h-timetable-head="1">A</div>
+  <div data-h-timetable-times="t"><div><i></i><span>19:00</span></div><div><i></i><span>19:30</span></div><div><i></i><span>20:00</span></div><div><i></i><span>20:30</span></div><div><i></i><span>21:00</span></div></div>
+  <div data-h-timetable-stage="1"><div class="w-dyn-items">
+    <div class="w-dyn-item" id="tt-laat"><a href="#"><span data-h-timetable-start>20:00</span><span data-h-timetable-eind>21:00</span></a></div>
+    <div class="w-dyn-item" id="tt-vroeg"><a href="#"><span data-h-timetable-start>19:00</span><span data-h-timetable-eind>19:30</span></a></div>
+    <div class="w-dyn-item" id="tt-fout"><a href="#"><span data-h-timetable-start>18:00</span><span data-h-timetable-eind>19:00</span></a></div>
+  </div></div>
+</section>
+
 <p id="result">Bezig...</p>
 
 <script src="../site.js"></script>
@@ -57,6 +67,9 @@
   checks['mobiel menu opent'] = navMenu.style.display === 'flex';
   document.body.click();
   checks['klik buiten de nav sluit het menu'] = navMenu.style.display === '';
+  checks['timetable: rij uit begin- en eindtijd'] = document.getElementById('tt-laat').style.gridRow.replace(/ /g, '') === '3/5' && document.getElementById('tt-vroeg').style.gridRow.replace(/ /g, '') === '1/2';
+  checks['timetable: te vroeg blijft zonder rij'] = document.getElementById('tt-fout').style.gridRow === '';
+  checks['timetable: op tijd in de DOM'] = document.getElementById('tt-vroeg').nextElementSibling.id === 'tt-laat';
   var failed = Object.keys(checks).filter(function (k) { return !checks[k]; });
   document.getElementById('result').textContent = failed.length ? 'MISLUKT: ' + failed.join(', ') : 'Alle ' + Object.keys(checks).length + ' controles groen';
 </script>
