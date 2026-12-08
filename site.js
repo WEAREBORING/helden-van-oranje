@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.17: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.18: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -853,12 +853,14 @@
 
   /* data-h-video-stop (op de native Modal van Webflow, een <dialog>; nu de aftermovie-popup impressie_modal in Section -
      Impressie op Over ons). Een gesloten dialog verbergt een YouTube-iframe alleen, het geluid speelt door: bij sluiten
-     (kruisje, Escape of klik naast de popup) zet deze module de src van elke iframe opnieuw en pauzeert hij een <video>.
+     (kruisje, Escape of klik naast de popup) vervangt deze module elke iframe door een verse kopie met dezelfde src (de oude
+     speler verdwijnt, de kopie laadt bij de volgende keer openen; src via about:blank opnieuw zetten liet een lazy iframe
+     leeg) en pauzeert hij een <video>.
      Zolang de dialog open is staat Lenis stil, zodat de pagina erachter niet meescrolt; geen overflow hidden, dus de
      scrollbalk blijft staan (scrollbar-gutter in de head). Geen animatie, dus niets met reduced motion. */
   each('[data-h-video-stop]', function (dlg) {
     dlg.addEventListener('close', function () {
-      [].forEach.call(dlg.querySelectorAll('iframe[src]'), function (f) { var s = f.src; f.src = 'about:blank'; f.src = s; });
+      [].forEach.call(dlg.querySelectorAll('iframe[src]'), function (f) { f.parentNode.replaceChild(f.cloneNode(true), f); });
       [].forEach.call(dlg.querySelectorAll('video'), function (v) { v.pause(); });
     });
     // Openen gaat via commandfor van Webflow (geen eigen event): kijk naar het attribuut open
