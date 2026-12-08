@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.27: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.28: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -365,54 +365,24 @@
     });
   });
 
-  /* data-h-nieuws-hover (Item - Nieuws, op de link news-card_link), met -media op news-card_media, -foto op
-     news-card_image, -titel op news-card_title, -meta op news-card_meta en -pijl op het pijltje news-card_icon. Bij hover
-     zoomt de foto in (Kaart 1.06, Uitgelicht 1.04) en parallaxt mee met de muis, nooit verder dan de zoom toelaat, dus
-     zonder randen; de scheiding tussen foto en tekst kantelt verder (Uitgelicht van 2.125rem naar 3.5rem schuin, ongeveer
-     4 naar 6,7 graden; Kaart van recht naar 1.25rem schuin); onder de titel tekent een oranje lijn van links in (en trekt bij
-     hover-uit naar rechts weg); rechts in de regel met de datum schuift Lees verder met het pijltje in (aria-hidden: de
-     hele kaart is al de link). Geen optillen of schaduw. Toetsenbordfocus: alles behalve de parallax. Alleen met muis
-     vanaf 992px; reduced motion: alleen lijn en Lees verder, zonder beweging. Uitgelicht herkent site.js aan de schuine
-     clip-path op de media in de variant. */
+  /* data-h-nieuws-hover (Item - Nieuws, op de link news-card_link), met -media op news-card_media en -foto op
+     news-card_image. Bij hover zoomt de foto in (Kaart 1.06, Uitgelicht 1.04) en parallaxt mee met de muis, nooit verder
+     dan de zoom van dat moment toelaat, dus zonder randen; de scheiding tussen foto en tekst kantelt verder (Uitgelicht van
+     2.125rem naar 3.5rem schuin, ongeveer 4 naar 6,7 graden; Kaart van recht naar 1.25rem schuin). Geen optillen of
+     schaduw. Toetsenbordfocus: zoom en kantelen zonder parallax. Alleen met muis vanaf 992px; reduced motion: niets.
+     Uitgelicht herkent site.js aan de schuine clip-path op de media in de variant. */
   var nieuwsKaarten = document.querySelectorAll('[data-h-nieuws-hover]');
-  if (nieuwsKaarten.length) withGsap(function (gsap) {
-    var ACCENT = 'var(--_theme---text--accent)';
+  if (nieuwsKaarten.length && !reduce.matches) withGsap(function (gsap) {
     [].forEach.call(nieuwsKaarten, function (kaart) {
       var media = kaart.querySelector('[data-h-nieuws-hover-media]'), foto = kaart.querySelector('[data-h-nieuws-hover-foto]');
-      var titel = kaart.querySelector('[data-h-nieuws-hover-titel]'), meta = kaart.querySelector('[data-h-nieuws-hover-meta]');
-      var pijl = kaart.querySelector('[data-h-nieuws-hover-pijl]');
       if (!media || !foto) return;
       var groot = getComputedStyle(media).clipPath !== 'none'; // Uitgelicht heeft een schuine kant
       var ZOOM = groot ? 1.04 : 1.06, PAR = groot ? 0.5 : 0.7, KANT = groot ? ['2.125rem', '3.5rem'] : ['0rem', '1.25rem'];
-      // Lijn: een span om de tekst van de titel met een verloop als onderstreping, per regel (box-decoration-break)
-      var lijn = null;
-      if (titel) {
-        lijn = document.createElement('span');
-        lijn.style.cssText = 'background-image:linear-gradient(' + ACCENT + ',' + ACCENT + ');background-repeat:no-repeat;background-position:0% 100%;' +
-          '--hvo-lijn:0;background-size:calc(var(--hvo-lijn) * 1%) 0.125rem;padding-bottom:0.15em;-webkit-box-decoration-break:clone;box-decoration-break:clone';
-        while (titel.firstChild) lijn.appendChild(titel.firstChild);
-        titel.appendChild(lijn);
-      }
-      // Lees verder: rechts in de regel met de datum, absoluut, zodat de regel in rust niet verandert
-      var verder = null;
-      if (meta) {
-        verder = document.createElement('span');
-        verder.setAttribute('aria-hidden', 'true');
-        verder.style.cssText = 'position:absolute;right:0;top:0;display:flex;align-items:center;gap:0.25rem;opacity:0;pointer-events:none';
-        verder.appendChild(document.createTextNode('Lees verder'));
-        if (pijl) { var p = pijl.cloneNode(true); p.removeAttribute('data-h-nieuws-hover-pijl'); p.style.height = '1em'; p.style.width = '1em'; verder.appendChild(p); }
-        meta.style.position = 'relative';
-        meta.appendChild(verder);
-      }
       var aan = false, muisAan = false, qs = null;
       function start(metMuis) {
-        var beweeg = !reduce.matches;
-        muisAan = metMuis && beweeg;
-        if (aan) return;
+        muisAan = metMuis;
+        if (aan || reduce.matches) return;
         aan = true;
-        if (lijn) { gsap.set(lijn, { backgroundPosition: '0% 100%' }); gsap.to(lijn, { '--hvo-lijn': 100, duration: beweeg ? 0.5 : 0, ease: 'power2.out', overwrite: true }); }
-        if (verder) gsap.fromTo(verder, { x: beweeg ? -8 : 0 }, { opacity: 1, x: 0, duration: beweeg ? 0.4 : 0.2, ease: 'power3.out', overwrite: true });
-        if (!beweeg) return;
         if (!qs) {
           media.style.setProperty('--hvo-kant', KANT[0]);
           media.style.clipPath = groot ? 'polygon(0 0,100% 0,calc(100% - var(--hvo-kant)) 100%,0 100%)' : 'polygon(0 0,100% 0,100% calc(100% - var(--hvo-kant)),0 100%)';
@@ -425,9 +395,6 @@
       function stop() {
         if (!aan) return;
         aan = false; muisAan = false;
-        if (lijn) { gsap.set(lijn, { backgroundPosition: '100% 100%' }); gsap.to(lijn, { '--hvo-lijn': 0, duration: reduce.matches ? 0 : 0.4, ease: 'power2.in', overwrite: true }); }
-        if (verder) gsap.to(verder, { opacity: 0, x: reduce.matches ? 0 : 8, duration: 0.25, ease: 'power2.in', overwrite: true });
-        if (!qs) return;
         // De verschuiving gaat sneller terug dan de zoom, zodat er nooit een rand in beeld komt
         qs[0](0); qs[1](0);
         gsap.to(foto, { scale: 1, duration: 0.9, ease: 'power3.out', overwrite: 'auto', onComplete: function () { if (!aan) foto.style.willChange = ''; } });
