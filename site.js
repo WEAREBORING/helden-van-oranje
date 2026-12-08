@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.9: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.10: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -341,6 +341,8 @@
     var rt = 0;
     addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(layout, 120); });
     onTicker(el, function (dt) {
+      // Verborgen door data-h-kleur (de overgang heeft nog niet gespeeld): niets doen
+      if (backCv.style.opacity === '0') return;
       T0 += dt;
       wind.vx *= Math.exp(-7 * dt); wind.vy *= Math.exp(-7 * dt);
       var r = el.getBoundingClientRect();
@@ -548,8 +550,12 @@
      boven de achtergrond (ook een verloop) en onder de inhoud; de kleuren komen uit de berekende stijl: de onderkant van
      het verloop of de achtergrondkleur van de vorige sectie, en de bovenkant van deze. Elementen in de vorige sectie met
      data-h-kleur-mee (bijvoorbeeld de muzieknootjes in Item - Line-up naam, een svg met currentColor) krijgen in dezelfde
-     tijdlijn de tekstkleur (color) van deze sectie. Bij reduced motion blijft de harde overgang. */
+     tijdlijn de tekstkleur (color) van deze sectie. De confetti van deze sectie (data-h-confetti="sectie") is onzichtbaar
+     en staat stil tot de overgang speelt, en komt dan in dezelfde tijdlijn op (0.3s later). Bij reduced motion blijft de
+     harde overgang. */
   var kleurEls = document.querySelectorAll('[data-h-kleur]');
+  // Confetti van de sectie (de canvassen van data-h-confetti="sectie") meteen verbergen, nog voor ScrollTrigger laadt: geen flits
+  if (!reduce.matches) [].forEach.call(kleurEls, function (sec) { [].forEach.call(sec.querySelectorAll(':scope > canvas'), function (c) { c.style.opacity = '0'; }); });
   if (kleurEls.length && !reduce.matches) withScrollTrigger(function (gsap, ScrollTrigger) {
     function colors(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
     function layer(sec, color) {
@@ -571,6 +577,9 @@
         .fromTo(overSec, { opacity: 1 }, { opacity: 0 }, 0);
       var mee = top.querySelectorAll('[data-h-kleur-mee]');
       if (mee.length) tl.to(mee, { color: getComputedStyle(sec).color }, 0);
+      // De confetti komt iets later op, zodat hij pas op de nieuwe kleur verschijnt
+      var cvs = sec.querySelectorAll(':scope > canvas');
+      if (cvs.length) tl.fromTo(cvs, { opacity: 0 }, { opacity: 1 }, 0.3);
       ScrollTrigger.create({ trigger: sec, start: 'top 60%', end: 'max',
         // Meer dan een half scherm voorbij het punt: de pagina laadde daar of het scrollen sprong erover
         onEnter: function (self) { if (self.scroll() - self.start > innerHeight / 2) tl.progress(1); else tl.play(); },
