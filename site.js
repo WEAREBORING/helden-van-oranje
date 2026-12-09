@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.32: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.33: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -86,14 +86,27 @@
   /* data-h-nav (Global - Nav): dropdowns en het mobiele menu, zonder Navbar of Dropdown van Webflow.
      data-h-dropdown om elk menu met daarin -toggle (button) en -panel; data-h-nav-toggle (hamburger, onder 992px) opent
      data-h-nav-menu. Klik opent en sluit, op desktop met muis ook hover; Escape en een klik buiten de nav sluiten.
-     Panelen en het mobiele menu staan in Webflow op display none: site.js zet display flex inline. */
+     Panelen en het mobiele menu staan in Webflow op display none: site.js zet display flex inline.
+     Mobiel menu, concept A "het doek" (Figma, pagina Mobiele navigatie): nav_mobile ligt fixed over het scherm, onder de
+     balk. Openen (ongeveer 1,05 s): het doek (data-h-nav-doek; vorm, schaduw en patroon in Global - Styles > CSS - Menu)
+     valt schuin in (0,5 s, power3.inOut) in de kleur die de nav op dat moment heeft (oranje, of blauw via data-h-kleur);
+     de hamburger gaat via de tussenstand naar een kruis (0,3 s) en Tickets in de balk (data-h-nav-tickets) fadet weg;
+     vanaf 0,3 s het patroon (data-h-nav-patroon) en de links (data-h-nav-links, stagger 0,05), op 0,35 s popt het embleem
+     (data-h-nav-logo), op 0,55 s datum, plaats en socials (data-h-nav-info), op 0,65 s de grote knop: data-h-nav-cta
+     "oranje" (Button Primary) of "blauw" (Button Accent), de andere blijft verborgen. Sluiten (ongeveer 0,6 s): inhoud
+     weg (0,2 s), dan trekt het doek omhoog weg. Elke klik kilt de lopende tijdlijn en speelt vanaf de huidige stand, dus
+     snel dubbel tikken loopt niet vast. Reduced motion: alleen een fade (0,2 s, sluiten 0,15 s), de hamburger wisselt direct.
+     Zolang het open is: aria-expanded en aria-label "Menu sluiten", Lenis stil en overflow hidden op html (scrollbar-gutter
+     in head.html houdt de breedte gelijk), de rest van de pagina inert en Tab blijft binnen balk en menu. De focus gaat
+     naar de eerste link als die staat; Escape sluit en zet de focus terug op de hamburger. Vanaf 992px en bij terug uit
+     de bfcache gaat het menu zonder animatie dicht. Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
   each('[data-h-nav]', function (nav) {
     var hover = window.matchMedia('(hover: hover) and (min-width: 992px)');
     var drops = [].slice.call(nav.querySelectorAll('[data-h-dropdown]'));
     var navToggle = nav.querySelector('[data-h-nav-toggle]');
     var menu = nav.querySelector('[data-h-nav-menu]');
     var gsap = null;
-    if (drops.length) withGsap(function (g) { gsap = g; });
+    if (drops.length || menu) withGsap(function (g) { gsap = g; });
     function toggleOf(dd) { return dd.querySelector('[data-h-dropdown-toggle]'); }
     function isOpen(dd) { var t = toggleOf(dd); return !!t && t.getAttribute('aria-expanded') === 'true'; }
     function setDrop(dd, open) {
@@ -107,10 +120,89 @@
       else if (caret) caret.style.transform = open ? 'rotate(180deg)' : '';
     }
     function closeDrops(except) { drops.forEach(function (dd) { if (dd !== except && isOpen(dd)) setDrop(dd, false); }); }
-    function setMenu(open) {
-      if (!navToggle || !menu) return;
+
+    function all(sel) { return menu ? [].slice.call(menu.querySelectorAll(sel)) : []; }
+    var doek = menu && menu.querySelector('[data-h-nav-doek]'), vlak = doek && doek.firstElementChild;
+    var patroon = all('[data-h-nav-patroon]'), links = all('[data-h-nav-links] > *'), info = all('[data-h-nav-info] > *'), ctas = all('[data-h-nav-cta]');
+    var tickets = nav.querySelector('[data-h-nav-tickets]'), logo = nav.querySelector('[data-h-nav-logo]');
+    var lijnen = navToggle ? [].slice.call(navToggle.children) : [];
+    // Eigen kleur van de nav (oranje); wijkt hij bij openen af, dan heeft data-h-kleur hem blauw gemaakt
+    var navKleur = getComputedStyle(nav).backgroundColor, menuTl = null;
+    function menuOpen() { return !!navToggle && navToggle.getAttribute('aria-expanded') === 'true'; }
+    function lock(on) {
+      root.style.overflow = on ? 'hidden' : '';
+      // De scrollbalkruimte (scrollbar-gutter) blijft staan en toont de achtergrond van html: die krijgt de kleur van het doek
+      root.style.backgroundColor = on && vlak ? getComputedStyle(vlak).backgroundColor : '';
+      if (hvoLenis) { if (on) hvoLenis.stop(); else hvoLenis.start(); }
+      [].forEach.call(nav.parentNode.children, function (el) { if (el !== nav) el.inert = on; });
+      if (tickets) tickets.inert = on;
+    }
+    // Dicht en opgeruimd: alle inline stijlen weg, zodat de classes het weer overnemen
+    function klaar() {
+      var els = [menu, doek, tickets, logo].concat(patroon, links, info, ctas, lijnen).filter(Boolean);
+      if (gsap) gsap.set(els, { clearProps: 'all' }); else els.forEach(function (el) { el.removeAttribute('style'); });
+      lock(false);
+    }
+    // Hamburger: buitenste lijnen naar het midden (tussenstand), dan draaien tot een kruis; terug andersom
+    function kruis(tl, open) {
+      if (lijnen.length !== 3) return;
+      var dy = lijnen[1].offsetTop - lijnen[0].offsetTop, buiten = [lijnen[0], lijnen[2]], d = reduce.matches ? 0 : 0.15;
+      if (open) tl.to(buiten, { y: function (i) { return i ? -dy : dy; }, duration: d, ease: 'power2.in' }, 0)
+        .to(lijnen[1], { opacity: 0, duration: d, ease: 'power2.in' }, 0)
+        .to(buiten, { rotation: function (i) { return i ? -45 : 45; }, duration: d, ease: 'power2.out' }, d);
+      else tl.to(buiten, { rotation: 0, duration: d, ease: 'power2.in' }, 0)
+        .to(buiten, { y: 0, duration: d, ease: 'power2.out' }, d)
+        .to(lijnen[1], { opacity: 1, duration: d, ease: 'power2.out' }, d);
+    }
+    function eersteLink() { var f = document.activeElement; if (links[0] && (f === navToggle || f === document.body)) links[0].focus(); }
+    function setMenu(open, instant) {
+      if (!navToggle || !menu || open === menuOpen()) return;
       navToggle.setAttribute('aria-expanded', open);
-      menu.style.display = open ? 'flex' : '';
+      navToggle.setAttribute('aria-label', open ? 'Menu sluiten' : 'Menu openen');
+      if (menuTl) { menuTl.kill(); menuTl = null; }
+      if (!open && menu.contains(document.activeElement)) navToggle.focus();
+      if (!open && (instant || !gsap)) return klaar();
+      var cta = ctas.filter(function (c) { return c.style.display !== 'none'; });
+      var dicht = menu.style.display !== 'flex';
+      if (open) {
+        var kleur = getComputedStyle(nav).backgroundColor, blauw = kleur !== navKleur;
+        if (vlak && kleur !== 'rgba(0, 0, 0, 0)') vlak.style.backgroundColor = kleur;
+        cta = ctas.filter(function (c) { return (c.getAttribute('data-h-nav-cta') === 'blauw') === blauw; });
+        ctas.forEach(function (c) { c.style.display = cta.indexOf(c) > -1 ? '' : 'none'; });
+        menu.style.display = 'flex';
+        lock(true);
+        if (!gsap) return eersteLink();
+      }
+      var tl = menuTl = gsap.timeline();
+      kruis(tl, open);
+      if (reduce.matches) {
+        if (open && dicht) gsap.set(menu, { opacity: 0 });
+        tl.to(menu, { opacity: open ? 1 : 0, duration: open ? 0.2 : 0.15, ease: 'power1.out' }, 0)
+          .to(tickets, { opacity: open ? 0 : 1, duration: 0.15, ease: 'power1.out' }, 0);
+        if (open) eersteLink();
+      } else if (open) {
+        if (dicht) {
+          gsap.set(doek, { yPercent: -100 });
+          gsap.set(patroon, { opacity: 0 });
+          gsap.set(links, { y: 48, opacity: 0, rotation: 4, transformOrigin: '0% 100%' });
+          gsap.set(info, { y: 16, opacity: 0 });
+          gsap.set(cta, { scale: 0.9, opacity: 0 });
+          tl.fromTo(logo, { scale: 0.8, rotation: -8 }, { scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.7)', immediateRender: false }, 0.35);
+        }
+        tl.to(doek, { yPercent: 0, duration: 0.5, ease: 'power3.inOut' }, 0)
+          .to(tickets, { opacity: 0, duration: 0.2, ease: 'power1.out' }, 0)
+          .to(patroon, { opacity: 1, duration: 0.6, ease: 'power1.out' }, 0.3)
+          .to(links, { y: 0, opacity: 1, rotation: 0, duration: 0.45, ease: 'power3.out', stagger: 0.05 }, 0.3)
+          .to(info, { y: 0, opacity: 1, duration: 0.4, ease: 'power2.out', stagger: 0.05 }, 0.55)
+          .to(cta, { scale: 1, opacity: 1, duration: 0.4, ease: 'back.out(1.7)' }, 0.65)
+          // Focus naar de eerste link zodra die staat
+          .call(eersteLink, null, 0.75);
+      } else {
+        tl.to(links.concat(info, cta), { y: -16, opacity: 0, duration: 0.2, ease: 'power2.in', stagger: { each: 0.03, from: 'end' } }, 0)
+          .to(doek, { yPercent: -100, duration: 0.45, ease: 'power3.inOut' }, 0.15)
+          .to(tickets, { opacity: 1, duration: 0.2, ease: 'power1.out' }, 0.4);
+      }
+      if (!open) tl.eventCallback('onComplete', klaar);
     }
     drops.forEach(function (dd) {
       var toggle = toggleOf(dd), timer;
@@ -126,14 +218,23 @@
       dd.addEventListener('mouseleave', function () { if (hover.matches) timer = setTimeout(function () { setDrop(dd, false); }, 200); });
       dd.addEventListener('focusout', function (e) { if (e.relatedTarget && !dd.contains(e.relatedTarget)) setDrop(dd, false); });
     });
-    if (navToggle && menu) navToggle.addEventListener('click', function () { setMenu(navToggle.getAttribute('aria-expanded') !== 'true'); });
+    if (navToggle && menu) navToggle.addEventListener('click', function () { setMenu(!menuOpen()); });
     document.addEventListener('keydown', function (e) {
+      // Focus-trap: Tab en Shift+Tab blijven binnen balk en menu
+      if (e.key === 'Tab' && menuOpen()) {
+        var f = [].filter.call(nav.querySelectorAll('a[href], button'), function (el) { return el.getClientRects().length && !el.closest('[inert]'); });
+        var i = f.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+      }
       if (e.key !== 'Escape') return;
       var open = drops.filter(isOpen)[0];
       if (open) { setDrop(open, false); toggleOf(open).focus(); }
-      else if (navToggle && navToggle.getAttribute('aria-expanded') === 'true') { setMenu(false); navToggle.focus(); }
+      else if (menuOpen()) { setMenu(false); navToggle.focus(); }
     });
     document.addEventListener('click', function (e) { if (!nav.contains(e.target)) { closeDrops(); setMenu(false); } });
+    window.matchMedia('(min-width: 992px)').addEventListener('change', function (e) { if (e.matches) setMenu(false, true); });
+    addEventListener('pageshow', function (e) { if (e.persisted) setMenu(false, true); });
 
     // Sticky en altijd oranje staat in Webflow (nav_component); ankers onder de nav via scroll-padding-top in site.css
   });
@@ -459,7 +560,8 @@
      Loader: embleem-pop (80 ms, 450 ms, back.out(1.7)) met confetti-plof (150 ms, 600 ms); vanaf 600 ms, na window load en
      uiterlijk 2,5 s na het begin van de paginalading trekt het doek schuin omhoog weg (550 ms, power3.inOut, embleem met
      parallax 0,8 en fade). Overgang: klik op een interne link, het doek schuift van onder over de pagina (600 ms), het
-     embleem komt op (200 ms), dan navigeren; de nieuwe pagina start afgedekt en het doek trekt weg (embleem 150 ms uit,
+     embleem komt op (200 ms), dan navigeren (een link in het open mobiele menu: het doek fadet in 300 ms over het menudoek
+     in plaats van te schuiven); de nieuwe pagina start afgedekt en het doek trekt weg (embleem 150 ms uit,
      dan 600 ms). 0,15 s voor het eind start de intro (vlag, confetti; event hvo:loader-done). Geen overgang bij ankers op
      dezelfde pagina, een ander tabblad, downloads, mailto, tel, andere domeinen en ctrl, cmd, shift, alt of middelklik.
      Terug via de bfcache: doek meteen weg. Bij hover of touchstart op een interne link: eenmalig link rel=prefetch. */
@@ -548,14 +650,16 @@
         if (!a || !intern(a, e)) return;
         e.preventDefault();
         var url = a.href;
+        // Link in het open mobiele menu: dat doek ligt er al, dus geen tweede doek dat van onder schuift maar een fade erover
+        var viaMenu = !!a.closest('[data-h-nav-menu]');
         leaving = true;
         if (hvoLenis) hvoLenis.stop();
         gsap.killTweensOf([doek, midden, logo]);
-        if (doek.style.display === 'none') { doek.style.display = ''; gsap.set(doek, { yPercent: 100 }); }
+        if (doek.style.display === 'none') { doek.style.display = ''; gsap.set(doek, viaMenu ? { yPercent: 0, opacity: 0 } : { yPercent: 100 }); }
         doek.classList.remove('is-loader');
         gsap.set(midden, { y: 0 });
         gsap.timeline()
-          .to(doek, { yPercent: 0, duration: 0.6, ease: 'power3.inOut' })
+          .to(doek, viaMenu ? { opacity: 1, duration: 0.3, ease: 'power1.inOut' } : { yPercent: 0, duration: 0.6, ease: 'power3.inOut' })
           .fromTo(logo, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'power2.out' }, '-=0.2')
           .call(function () {
             try { sessionStorage.setItem('hvoTransition', String(Date.now())); } catch (err) { /* zonder opslag start de nieuwe pagina gewoon open */ }
@@ -1218,8 +1322,8 @@
      de kleur op de rand gelijk is (onder Section - Tickets) of als de tekstkleur verschilt (juridische pagina's: de donkere
      tekst op crème zou even op blauw staan), dan blijft de rand hard. Global - Nav kleurt in dezelfde tijdlijn mee: is de
      nieuwe kleur (de bovenkant van deze sectie) blauw (de waarde van --_theme---surface--accent of --_theme---surface--accent-end),
-     dan gaan de nav en alles erin met dezelfde achtergrond als de nav (het embleem nav_logo en het mobiele menu nav_mobile)
-     naar dat blauw; is hij een andere kleur, dan terug naar de eigen kleur van de nav (oranje). Terug omhoog speelt dat mee terug. */
+     dan gaan de nav en alles erin met dezelfde achtergrond als de nav (het embleem nav_logo; niet het mobiele menu, dat bij
+     openen de navkleur overneemt) naar dat blauw; is hij een andere kleur, dan terug naar de eigen kleur van de nav (oranje). Terug omhoog speelt dat mee terug. */
   var kleurEls = document.querySelectorAll('[data-h-kleur]');
   // Confetti van de sectie (de canvassen van data-h-confetti="sectie") meteen verbergen, nog voor ScrollTrigger laadt: geen flits
   if (!reduce.matches) [].forEach.call(kleurEls, function (sec) { [].forEach.call(sec.querySelectorAll(':scope > canvas'), function (c) { c.style.opacity = '0'; }); });
@@ -1237,7 +1341,8 @@
     }
     // De nav en zijn delen met dezelfde achtergrond; navNu is de navkleur boven de sectie die aan de beurt is
     var nav = document.querySelector('[data-h-nav]'), navKleur = nav && getComputedStyle(nav).backgroundColor, navDelen = [];
-    if (navKleur && navKleur !== 'rgba(0, 0, 0, 0)') navDelen = [nav].concat([].filter.call(nav.querySelectorAll('*'), function (el) { return getComputedStyle(el).backgroundColor === navKleur; }));
+    // Niet in het mobiele menu: dat neemt bij openen de navkleur over (data-h-nav), en een oranje knop daarin (Button Accent) moet oranje blijven
+    if (navKleur && navKleur !== 'rgba(0, 0, 0, 0)') navDelen = [nav].concat([].filter.call(nav.querySelectorAll('*'), function (el) { return !el.closest('[data-h-nav-menu]') && getComputedStyle(el).backgroundColor === navKleur; }));
     var blauw = ['--_theme---surface--accent', '--_theme---surface--accent-end'].map(varKleur), navNu = navKleur;
     function layer(sec, color) {
       if (getComputedStyle(sec).position === 'static') sec.style.position = 'relative';
