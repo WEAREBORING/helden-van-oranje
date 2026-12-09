@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.34: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.35: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -100,7 +100,9 @@
      in head.html houdt de breedte gelijk), de rest van de pagina inert en Tab blijft binnen balk en menu. De focus gaat
      naar de eerste link als die staat; Escape sluit en zet de focus terug op de hamburger. Vanaf 992px en bij terug uit
      de bfcache gaat het menu zonder animatie dicht. Focus altijd met preventScroll: de Oranje-nav is sticky in de flow en
-     een gewone focus() scrolt dan naar zijn plek bovenaan de pagina. Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
+     een gewone focus() scrolt dan naar zijn plek bovenaan de pagina. iOS 26: is het doek helemaal ingevallen, dan krijgt
+     body de doekkleur (net als html) en staan de broers van de nav (main, footer) op visibility hidden, zodat de strook
+     achter de zwevende zoekbalk de menukleur toont; uit bij het begin van sluiten (ook vanaf 992px en bfcache). Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
   each('[data-h-nav]', function (nav) {
     var hover = window.matchMedia('(hover: hover) and (min-width: 992px)');
     var drops = [].slice.call(nav.querySelectorAll('[data-h-dropdown]'));
@@ -129,6 +131,12 @@
     var lijnen = navToggle ? [].slice.call(navToggle.children) : [];
     // Eigen kleur van de nav (oranje); wijkt hij bij openen af, dan heeft data-h-kleur hem blauw gemaakt
     var navKleur = getComputedStyle(nav).backgroundColor, menuTl = null;
+    // iOS 26: zolang het menudoek helemaal dicht is geen pagina eronder (zie hvo-dicht bij Het oranje doek); body krijgt de
+    // kleur die lock() al op html zet. Bij een menulink neemt hvo-dicht het over (!important in head.html).
+    function dekt(on) {
+      document.body.style.backgroundColor = on ? root.style.backgroundColor : '';
+      [].forEach.call(nav.parentNode.children, function (el) { if (el !== nav) el.style.visibility = on ? 'hidden' : ''; });
+    }
     function menuOpen() { return !!navToggle && navToggle.getAttribute('aria-expanded') === 'true'; }
     function lock(on) {
       root.style.overflow = on ? 'hidden' : '';
@@ -161,6 +169,7 @@
       navToggle.setAttribute('aria-expanded', open);
       navToggle.setAttribute('aria-label', open ? 'Menu sluiten' : 'Menu openen');
       if (menuTl) { menuTl.kill(); menuTl = null; }
+      if (!open) dekt(false);
       if (!open && menu.contains(document.activeElement)) navToggle.focus({ preventScroll: true });
       if (!open && (instant || !gsap)) return klaar();
       var cta = ctas.filter(function (c) { return c.style.display !== 'none'; });
@@ -172,7 +181,7 @@
         ctas.forEach(function (c) { c.style.display = cta.indexOf(c) > -1 ? '' : 'none'; });
         menu.style.display = 'flex';
         lock(true);
-        if (!gsap) return eersteLink();
+        if (!gsap) { dekt(true); return eersteLink(); }
       }
       var tl = menuTl = gsap.timeline();
       kruis(tl, open);
@@ -180,7 +189,7 @@
         if (open && dicht) gsap.set(menu, { opacity: 0 });
         tl.to(menu, { opacity: open ? 1 : 0, duration: open ? 0.2 : 0.15, ease: 'power1.out' }, 0)
           .to(tickets, { opacity: open ? 0 : 1, duration: 0.15, ease: 'power1.out' }, 0);
-        if (open) eersteLink();
+        if (open) { tl.call(dekt, [true], 0.2); eersteLink(); }
       } else if (open) {
         if (dicht) {
           gsap.set(doek, { yPercent: -100 });
@@ -191,6 +200,7 @@
           tl.fromTo(logo, { scale: 0.8, rotation: -8 }, { scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.7)', immediateRender: false }, 0.35);
         }
         tl.to(doek, { yPercent: 0, duration: 0.5, ease: 'power3.inOut' }, 0)
+          .call(dekt, [true], 0.5)
           .to(tickets, { opacity: 0, duration: 0.2, ease: 'power1.out' }, 0)
           .to(patroon, { opacity: 1, duration: 0.6, ease: 'power1.out' }, 0.3)
           .to(links, { y: 0, opacity: 1, rotation: 0, duration: 0.45, ease: 'power3.out', stagger: 0.05 }, 0.3)
@@ -565,7 +575,11 @@
      in plaats van te schuiven); de nieuwe pagina start afgedekt en het doek trekt weg (embleem 150 ms uit,
      dan 600 ms). 0,15 s voor het eind start de intro (vlag, confetti; event hvo:loader-done). Geen overgang bij ankers op
      dezelfde pagina, een ander tabblad, downloads, mailto, tel, andere domeinen en ctrl, cmd, shift, alt of middelklik.
-     Terug via de bfcache: doek meteen weg. Bij hover of touchstart op een interne link: eenmalig link rel=prefetch. */
+     Terug via de bfcache: doek meteen weg. Bij hover of touchstart op een interne link: eenmalig link rel=prefetch.
+     iOS 26 (WebKit-bug 297779): een fixed laag eindigt boven de zwevende zoekbalk en de strook erachter toont het document.
+     Daarom staat html.hvo-dicht (CSS in head.html: html en body in de doekkleur, alles in body behalve .hvo-doek
+     visibility hidden) zolang het doek alles afdekt: aan bij het afgedekt starten (head) en aan het eind van het inschuiven,
+     uit zodra weg() begint en in hide() (vangnet, bfcache). Het vangnet in de head haalt hem weg als site.js niet draait. */
   if (root.classList.contains('hvo-overgang') && !reduce.matches) (function () {
     var doek = document.createElement('div');
     doek.className = 'hvo-doek';
@@ -581,6 +595,7 @@
     document.body.appendChild(doek);
     root.classList.remove('hvo-cover');
     function hide() {
+      root.classList.remove('hvo-dicht');
       if (window.gsap) window.gsap.set([doek, midden, logo], { clearProps: 'all' });
       doek.style.display = 'none';
       [].forEach.call(midden.querySelectorAll('canvas'), function (c) { c.remove(); });
@@ -598,6 +613,8 @@
     withGsap(function (gsap) {
       function weg(d) {
         return gsap.timeline({ onComplete: hide })
+          // Het doek gaat open: de pagina eronder mag weer zichtbaar zijn
+          .call(function () { root.classList.remove('hvo-dicht'); }, null, 0)
           .to(doek, { yPercent: -100, duration: d, ease: 'power3.inOut' }, 0)
           // Het embleem beweegt 0,8 mee (parallax) en fadet de laatste 0,2 s uit
           .to(midden, { y: doek.offsetHeight * 0.2, duration: d, ease: 'power3.inOut' }, 0)
@@ -663,6 +680,7 @@
           .to(doek, viaMenu ? { opacity: 1, duration: 0.3, ease: 'power1.inOut' } : { yPercent: 0, duration: 0.6, ease: 'power3.inOut' })
           .fromTo(logo, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'power2.out' }, '-=0.2')
           .call(function () {
+            root.classList.add('hvo-dicht');
             try { sessionStorage.setItem('hvoTransition', String(Date.now())); } catch (err) { /* zonder opslag start de nieuwe pagina gewoon open */ }
             location.href = url;
           });
