@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.33: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.34: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -99,7 +99,8 @@
      Zolang het open is: aria-expanded en aria-label "Menu sluiten", Lenis stil en overflow hidden op html (scrollbar-gutter
      in head.html houdt de breedte gelijk), de rest van de pagina inert en Tab blijft binnen balk en menu. De focus gaat
      naar de eerste link als die staat; Escape sluit en zet de focus terug op de hamburger. Vanaf 992px en bij terug uit
-     de bfcache gaat het menu zonder animatie dicht. Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
+     de bfcache gaat het menu zonder animatie dicht. Focus altijd met preventScroll: de Oranje-nav is sticky in de flow en
+     een gewone focus() scrolt dan naar zijn plek bovenaan de pagina. Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
   each('[data-h-nav]', function (nav) {
     var hover = window.matchMedia('(hover: hover) and (min-width: 992px)');
     var drops = [].slice.call(nav.querySelectorAll('[data-h-dropdown]'));
@@ -154,13 +155,13 @@
         .to(buiten, { y: 0, duration: d, ease: 'power2.out' }, d)
         .to(lijnen[1], { opacity: 1, duration: d, ease: 'power2.out' }, d);
     }
-    function eersteLink() { var f = document.activeElement; if (links[0] && (f === navToggle || f === document.body)) links[0].focus(); }
+    function eersteLink() { var f = document.activeElement; if (links[0] && (f === navToggle || f === document.body)) links[0].focus({ preventScroll: true }); }
     function setMenu(open, instant) {
       if (!navToggle || !menu || open === menuOpen()) return;
       navToggle.setAttribute('aria-expanded', open);
       navToggle.setAttribute('aria-label', open ? 'Menu sluiten' : 'Menu openen');
       if (menuTl) { menuTl.kill(); menuTl = null; }
-      if (!open && menu.contains(document.activeElement)) navToggle.focus();
+      if (!open && menu.contains(document.activeElement)) navToggle.focus({ preventScroll: true });
       if (!open && (instant || !gsap)) return klaar();
       var cta = ctas.filter(function (c) { return c.style.display !== 'none'; });
       var dicht = menu.style.display !== 'flex';
@@ -224,13 +225,13 @@
       if (e.key === 'Tab' && menuOpen()) {
         var f = [].filter.call(nav.querySelectorAll('a[href], button'), function (el) { return el.getClientRects().length && !el.closest('[inert]'); });
         var i = f.indexOf(document.activeElement);
-        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus({ preventScroll: true }); }
+        else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus({ preventScroll: true }); }
       }
       if (e.key !== 'Escape') return;
       var open = drops.filter(isOpen)[0];
-      if (open) { setDrop(open, false); toggleOf(open).focus(); }
-      else if (menuOpen()) { setMenu(false); navToggle.focus(); }
+      if (open) { setDrop(open, false); toggleOf(open).focus({ preventScroll: true }); }
+      else if (menuOpen()) { setMenu(false); navToggle.focus({ preventScroll: true }); }
     });
     document.addEventListener('click', function (e) { if (!nav.contains(e.target)) { closeDrops(); setMenu(false); } });
     window.matchMedia('(min-width: 992px)').addEventListener('change', function (e) { if (e.matches) setMenu(false, true); });
