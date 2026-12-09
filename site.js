@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.29: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.30: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1216,7 +1216,10 @@
      en staat stil tot de overgang speelt, en komt dan in dezelfde tijdlijn op (een derde van de duur later). Bij reduced motion blijft de
      harde overgang. Op Global - Footer (die na main staat) is de vorige de laatste sectie in main; daar gebeurt niets als
      de kleur op de rand gelijk is (onder Section - Tickets) of als de tekstkleur verschilt (juridische pagina's: de donkere
-     tekst op crème zou even op blauw staan), dan blijft de rand hard. */
+     tekst op crème zou even op blauw staan), dan blijft de rand hard. Global - Nav kleurt in dezelfde tijdlijn mee: is de
+     nieuwe kleur (de bovenkant van deze sectie) blauw (de waarde van --_theme---surface--accent of --_theme---surface--accent-end),
+     dan gaan de nav en alles erin met dezelfde achtergrond als de nav (het embleem nav_logo en het mobiele menu nav_mobile)
+     naar dat blauw; is hij een andere kleur, dan terug naar de eigen kleur van de nav (oranje). Terug omhoog speelt dat mee terug. */
   var kleurEls = document.querySelectorAll('[data-h-kleur]');
   // Confetti van de sectie (de canvassen van data-h-confetti="sectie") meteen verbergen, nog voor ScrollTrigger laadt: geen flits
   if (!reduce.matches) [].forEach.call(kleurEls, function (sec) { [].forEach.call(sec.querySelectorAll(':scope > canvas'), function (c) { c.style.opacity = '0'; }); });
@@ -1224,6 +1227,18 @@
   var KLEUR_DUUR = 0.5;
   if (kleurEls.length && !reduce.matches) withScrollTrigger(function (gsap, ScrollTrigger) {
     function colors(el) { var cs = getComputedStyle(el); return cs.backgroundImage.match(/rgba?\([^)]*\)/g) || [cs.backgroundColor]; }
+    function varKleur(naam) {
+      var d = document.createElement('div');
+      d.style.color = 'var(' + naam + ')';
+      document.body.appendChild(d);
+      var c = getComputedStyle(d).color;
+      d.remove();
+      return c;
+    }
+    // De nav en zijn delen met dezelfde achtergrond; navNu is de navkleur boven de sectie die aan de beurt is
+    var nav = document.querySelector('[data-h-nav]'), navKleur = nav && getComputedStyle(nav).backgroundColor, navDelen = [];
+    if (navKleur && navKleur !== 'rgba(0, 0, 0, 0)') navDelen = [nav].concat([].filter.call(nav.querySelectorAll('*'), function (el) { return getComputedStyle(el).backgroundColor === navKleur; }));
+    var blauw = ['--_theme---surface--accent', '--_theme---surface--accent-end'].map(varKleur), navNu = navKleur;
     function layer(sec, color) {
       if (getComputedStyle(sec).position === 'static') sec.style.position = 'relative';
       sec.style.isolation = 'isolate';
@@ -1248,6 +1263,11 @@
       // De confetti komt iets later op, zodat hij pas op de nieuwe kleur verschijnt
       var cvs = sec.querySelectorAll(':scope > canvas');
       if (cvs.length) tl.fromTo(cvs, { opacity: 0 }, { opacity: 1 }, KLEUR_DUUR / 3);
+      // Nav mee; alleen als hij echt van kleur wisselt, zodat tijdlijnen elkaar niet overschrijven. Niet meteen renderen:
+      // de beginkleur hoort bij de vorige overgang
+      var navNa = blauw.indexOf(to[0]) > -1 ? to[0] : navKleur;
+      if (navDelen.length && navNa !== navNu) tl.fromTo(navDelen, { backgroundColor: navNu }, { backgroundColor: navNa, immediateRender: false }, 0);
+      navNu = navNa;
       ScrollTrigger.create({ trigger: sec, start: 'top 60%', end: 'max',
         // Meer dan een half scherm voorbij het punt (de pagina laadde daar of het scrollen sprong erover), of de onderrand
         // is al in beeld: meteen de eindstand
