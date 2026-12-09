@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.31: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.32: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1276,8 +1276,9 @@
         },
         onLeaveBack: function () { tl.reverse(); } });
       // Komt de onderrand in beeld terwijl de tijdlijn nog speelt (snel scrollen), dan meteen de eindstand: anders is er
-      // even een naad met de sectie of footer eronder, die geen laag heeft
-      ScrollTrigger.create({ trigger: sec, start: 'bottom bottom', end: 'max',
+      // even een naad met de sectie of footer eronder, die geen laag heeft. Geen end 'max': bij de footer ligt 'bottom bottom'
+      // soms een pixel voorbij het einde van de pagina, dan komt end voor start en vuurt onEnter al bij het laden
+      ScrollTrigger.create({ trigger: sec, start: 'bottom bottom',
         onEnter: function () { if (tl.progress() < 1 && !tl.reversed()) tl.progress(1); } });
     });
   });
