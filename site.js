@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.30: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.31: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1270,9 +1270,9 @@
       navNu = navNa;
       ScrollTrigger.create({ trigger: sec, start: 'top 60%', end: 'max',
         // Meer dan een half scherm voorbij het punt (de pagina laadde daar of het scrollen sprong erover), of de onderrand
-        // is al in beeld: meteen de eindstand
+        // is al in beeld: meteen de eindstand. Pauzeren, anders speelt een tijdlijn die eerder terugspeelde vanaf het eind verder terug
         onEnter: function (self) {
-          if (self.scroll() - self.start > innerHeight / 2 || sec.getBoundingClientRect().bottom <= innerHeight) tl.progress(1); else tl.play();
+          if (self.scroll() - self.start > innerHeight / 2 || sec.getBoundingClientRect().bottom <= innerHeight) tl.progress(1).pause(); else tl.play();
         },
         onLeaveBack: function () { tl.reverse(); } });
       // Komt de onderrand in beeld terwijl de tijdlijn nog speelt (snel scrollen), dan meteen de eindstand: anders is er
