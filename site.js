@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.35: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.36: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -63,6 +63,58 @@
     document.dispatchEvent(new CustomEvent('hvo:loader-done'));
   }
 
+  /* iOS 26, de voet: de zoekbalk zweeft onderaan, een fixed laag eindigt erboven (WebKit-bug 297779) en de strook erachter
+     toont het document. Daar kan een fixed doek niet komen. Daarom, zolang een doek beweegt (wegtrekken, inschuiven, het
+     mobiele menu): het vlak van het doek wordt onderaan s langer, zodat zijn onderrand bij de schermrand begint, en een
+     gewoon element in de doekkleur (de voet) ligt absoluut in de strook en wordt elke frame geknipt op de schuine randen
+     van het vlak. voet() geeft s terug; de tweens schuiven s verder (y), zodat het doek ook dan helemaal weg is. Alleen het
+     vlak wordt langer en niet het doek zelf: een langer fixed doek laat Safari de strook al in de doekkleur zetten
+     voordat het doek er is. De voet maakt de pagina niet langer (hoogte tot het einde van het document). Alleen op iOS
+     (-webkit-touch-callout); elders is s 0 en verandert er niets. Stilstaand dekt hvo-dicht de strook. */
+  var voetEl = null, voetTick = null, voetLang = [];
+  function strook() {
+    if (!window.CSS || !CSS.supports('-webkit-touch-callout', 'none')) return 0;
+    // shortcut: schermhoogte min layout-viewport telt de statusbalk mee; dat stuk valt onder het scherm en is onzichtbaar
+    var h = innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    return Math.max(0, h - innerHeight);
+  }
+  // binnen: wat in het vlak op afstand d van de onderrand hoort te blijven (het patroon van het menu)
+  function voet(doek, vlak, binnen) {
+    var s = strook(), gsap = window.gsap;
+    if (!s || !gsap) return 0;
+    var d = -parseFloat(getComputedStyle(doek).top), top = scrollY + innerHeight;
+    vlak.style.bottom = -s + 'px';
+    if (binnen) binnen.style.bottom = d + s + 'px';
+    voetLang = [vlak, binnen];
+    if (!voetEl) {
+      voetEl = document.createElement('div');
+      voetEl.className = 'hvo-doek_voet';
+      voetEl.setAttribute('aria-hidden', 'true');
+      voetEl.style.cssText = 'position:absolute;left:0;right:0;z-index:2147483000;pointer-events:none';
+      document.body.appendChild(voetEl);
+    }
+    voetEl.style.display = 'none';
+    voetEl.style.top = top + 'px';
+    voetEl.style.height = clamp(root.scrollHeight - top, 0, s) + 'px';
+    voetEl.style.backgroundColor = getComputedStyle(vlak).backgroundColor;
+    voetEl.style.display = '';
+    function tick() {
+      var r = vlak.getBoundingClientRect(), o = innerHeight;
+      voetEl.style.clipPath = 'polygon(0 ' + (r.top + d - o) + 'px,100% ' + (r.top - o) + 'px,100% ' + (r.bottom - d - o) + 'px,0 ' + (r.bottom - o) + 'px)';
+    }
+    tick();
+    if (voetTick) gsap.ticker.remove(voetTick);
+    gsap.ticker.add(voetTick = tick);
+    return s;
+  }
+  function voetUit() {
+    if (voetTick) window.gsap.ticker.remove(voetTick);
+    voetTick = null;
+    voetLang.forEach(function (el) { if (el) el.style.bottom = ''; });
+    voetLang = [];
+    if (voetEl) voetEl.style.display = 'none';
+  }
+
   /* data-h-lenis (op body of page-wrapper): smooth scroll met Lenis, als het project dat wil. Afgesproken uitzondering op
      "alleen GSAP": Lenis vlakt alleen het scrollen met muiswiel en trackpad af en laat de gewone scroll staan, dus sticky en
      scroll-events blijven werken. Niet bij touch (standaard van Lenis) en niet bij reduced motion. Loopt op de ticker van GSAP.
@@ -102,7 +154,8 @@
      de bfcache gaat het menu zonder animatie dicht. Focus altijd met preventScroll: de Oranje-nav is sticky in de flow en
      een gewone focus() scrolt dan naar zijn plek bovenaan de pagina. iOS 26: is het doek helemaal ingevallen, dan krijgt
      body de doekkleur (net als html) en staan de broers van de nav (main, footer) op visibility hidden, zodat de strook
-     achter de zwevende zoekbalk de menukleur toont; uit bij het begin van sluiten (ook vanaf 992px en bfcache). Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
+     achter de zwevende zoekbalk de menukleur toont; uit bij het begin van sluiten (ook vanaf 992px en bfcache). Tijdens
+     openen en sluiten beweegt de voet mee (zie iOS 26, de voet). Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
   each('[data-h-nav]', function (nav) {
     var hover = window.matchMedia('(hover: hover) and (min-width: 992px)');
     var drops = [].slice.call(nav.querySelectorAll('[data-h-dropdown]'));
@@ -150,6 +203,7 @@
     function klaar() {
       var els = [menu, doek, tickets, logo].concat(patroon, links, info, ctas, lijnen).filter(Boolean);
       if (gsap) gsap.set(els, { clearProps: 'all' }); else els.forEach(function (el) { el.removeAttribute('style'); });
+      voetUit();
       lock(false);
     }
     // Hamburger: buitenste lijnen naar het midden (tussenstand), dan draaien tot een kruis; terug andersom
@@ -191,15 +245,16 @@
           .to(tickets, { opacity: open ? 0 : 1, duration: 0.15, ease: 'power1.out' }, 0);
         if (open) { tl.call(dekt, [true], 0.2); eersteLink(); }
       } else if (open) {
+        var s = doek && patroon[0] ? voet(doek, vlak, patroon[0]) : 0;
         if (dicht) {
-          gsap.set(doek, { yPercent: -100 });
+          gsap.set(doek, { yPercent: -100, y: -s });
           gsap.set(patroon, { opacity: 0 });
           gsap.set(links, { y: 48, opacity: 0, rotation: 4, transformOrigin: '0% 100%' });
           gsap.set(info, { y: 16, opacity: 0 });
           gsap.set(cta, { scale: 0.9, opacity: 0 });
           tl.fromTo(logo, { scale: 0.8, rotation: -8 }, { scale: 1, rotation: 0, duration: 0.45, ease: 'back.out(1.7)', immediateRender: false }, 0.35);
         }
-        tl.to(doek, { yPercent: 0, duration: 0.5, ease: 'power3.inOut' }, 0)
+        tl.to(doek, { yPercent: 0, y: 0, duration: 0.5, ease: 'power3.inOut' }, 0)
           .call(dekt, [true], 0.5)
           .to(tickets, { opacity: 0, duration: 0.2, ease: 'power1.out' }, 0)
           .to(patroon, { opacity: 1, duration: 0.6, ease: 'power1.out' }, 0.3)
@@ -209,8 +264,9 @@
           // Focus naar de eerste link zodra die staat
           .call(eersteLink, null, 0.75);
       } else {
+        var s2 = doek && patroon[0] ? voet(doek, vlak, patroon[0]) : 0;
         tl.to(links.concat(info, cta), { y: -16, opacity: 0, duration: 0.2, ease: 'power2.in', stagger: { each: 0.03, from: 'end' } }, 0)
-          .to(doek, { yPercent: -100, duration: 0.45, ease: 'power3.inOut' }, 0.15)
+          .to(doek, { yPercent: -100, y: -s2, duration: 0.45, ease: 'power3.inOut' }, 0.15)
           .to(tickets, { opacity: 1, duration: 0.2, ease: 'power1.out' }, 0.4);
       }
       if (!open) tl.eventCallback('onComplete', klaar);
@@ -579,7 +635,8 @@
      iOS 26 (WebKit-bug 297779): een fixed laag eindigt boven de zwevende zoekbalk en de strook erachter toont het document.
      Daarom staat html.hvo-dicht (CSS in head.html: html en body in de doekkleur, alles in body behalve .hvo-doek
      visibility hidden) zolang het doek alles afdekt: aan bij het afgedekt starten (head) en aan het eind van het inschuiven,
-     uit zodra weg() begint en in hide() (vangnet, bfcache). Het vangnet in de head haalt hem weg als site.js niet draait. */
+     uit zodra weg() begint en in hide() (vangnet, bfcache). Het vangnet in de head haalt hem weg als site.js niet draait.
+     Tijdens wegtrekken en inschuiven dekt de voet de strook, gelijk met de schuine rand (zie iOS 26, de voet). */
   if (root.classList.contains('hvo-overgang') && !reduce.matches) (function () {
     var doek = document.createElement('div');
     doek.className = 'hvo-doek';
@@ -594,8 +651,10 @@
     // In hetzelfde frame het element erin en de afdekking uit de head eruit: er is geen moment zonder doek
     document.body.appendChild(doek);
     root.classList.remove('hvo-cover');
+    var vlak = doek.firstChild.firstChild;
     function hide() {
       root.classList.remove('hvo-dicht');
+      voetUit();
       if (window.gsap) window.gsap.set([doek, midden, logo], { clearProps: 'all' });
       doek.style.display = 'none';
       [].forEach.call(midden.querySelectorAll('canvas'), function (c) { c.remove(); });
@@ -612,10 +671,11 @@
 
     withGsap(function (gsap) {
       function weg(d) {
+        var s = voet(doek, vlak);
         return gsap.timeline({ onComplete: hide })
           // Het doek gaat open: de pagina eronder mag weer zichtbaar zijn
           .call(function () { root.classList.remove('hvo-dicht'); }, null, 0)
-          .to(doek, { yPercent: -100, duration: d, ease: 'power3.inOut' }, 0)
+          .to(doek, { yPercent: -100, y: -s, duration: d, ease: 'power3.inOut' }, 0)
           // Het embleem beweegt 0,8 mee (parallax) en fadet de laatste 0,2 s uit
           .to(midden, { y: doek.offsetHeight * 0.2, duration: d, ease: 'power3.inOut' }, 0)
           .to(logo, { opacity: 0, duration: 0.2, ease: 'power1.out' }, d - 0.2)
@@ -673,11 +733,14 @@
         leaving = true;
         if (hvoLenis) hvoLenis.stop();
         gsap.killTweensOf([doek, midden, logo]);
-        if (doek.style.display === 'none') { doek.style.display = ''; gsap.set(doek, viaMenu ? { yPercent: 0, opacity: 0 } : { yPercent: 100 }); }
+        var nieuw = doek.style.display === 'none';
+        doek.style.display = '';
+        var s = viaMenu ? 0 : voet(doek, vlak);
+        if (nieuw) gsap.set(doek, viaMenu ? { yPercent: 0, opacity: 0 } : { yPercent: 100, y: s });
         doek.classList.remove('is-loader');
         gsap.set(midden, { y: 0 });
         gsap.timeline()
-          .to(doek, viaMenu ? { opacity: 1, duration: 0.3, ease: 'power1.inOut' } : { yPercent: 0, duration: 0.6, ease: 'power3.inOut' })
+          .to(doek, viaMenu ? { opacity: 1, duration: 0.3, ease: 'power1.inOut' } : { yPercent: 0, y: 0, duration: 0.6, ease: 'power3.inOut' })
           .fromTo(logo, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'power2.out' }, '-=0.2')
           .call(function () {
             root.classList.add('hvo-dicht');
