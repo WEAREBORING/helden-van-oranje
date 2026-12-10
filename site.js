@@ -1,4 +1,4 @@
-/* Helden van Oranje site.js v0.36: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
+/* Helden van Oranje site.js v0.37: attribuutmodules. Bron: site.js in WEAREBORING/helden-van-oranje. Elke module start alleen als zijn data-h-attribuut op de pagina staat. */
 (function () {
   'use strict';
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -155,7 +155,9 @@
      een gewone focus() scrolt dan naar zijn plek bovenaan de pagina. iOS 26: is het doek helemaal ingevallen, dan krijgt
      body de doekkleur (net als html) en staan de broers van de nav (main, footer) op visibility hidden, zodat de strook
      achter de zwevende zoekbalk de menukleur toont; uit bij het begin van sluiten (ook vanaf 992px en bfcache). Tijdens
-     openen en sluiten beweegt de voet mee (zie iOS 26, de voet). Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
+     openen en sluiten beweegt de voet mee (zie iOS 26, de voet). Zolang het menu open is, heeft het z-index 0 en de balk
+     (ouder van de hamburger) z-index 1 in plaats van de -1 uit Webflow: een fixed menu met negatieve z-index liet Safari 26
+     de strook achter de zoekbalk na het sluiten effen oranje houden, ook na scrollen. Een menulink: zie Het oranje doek (het overgangsdoek fadet over het menu). */
   each('[data-h-nav]', function (nav) {
     var hover = window.matchMedia('(hover: hover) and (min-width: 992px)');
     var drops = [].slice.call(nav.querySelectorAll('[data-h-dropdown]'));
@@ -198,6 +200,9 @@
       if (hvoLenis) { if (on) hvoLenis.stop(); else hvoLenis.start(); }
       [].forEach.call(nav.parentNode.children, function (el) { if (el !== nav) el.inert = on; });
       if (tickets) tickets.inert = on;
+      // iOS 26: open met z-index -1 (Webflow) houdt Safari na sluiten een effen strook achter de zoekbalk; 0 met de balk op 1 niet
+      menu.style.zIndex = on ? '0' : '';
+      navToggle.parentNode.style.zIndex = on ? '1' : '';
     }
     // Dicht en opgeruimd: alle inline stijlen weg, zodat de classes het weer overnemen
     function klaar() {
